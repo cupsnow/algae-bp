@@ -1,0 +1,84 @@
+#!/bin/sh
+
+alias mount='busybox mount'
+alias umount='busybox umount'
+alias uname='busybox uname'
+alias awk='busybox awk'
+alias sed='busybox sed'
+alias exec='busybox exec'
+
+mounted_on() {
+  # devtmpfs on /dev type devtmpfs (rw,relatime,size=15116k,nr_inodes=3779,mode=755)
+  mount | awk -v pat="$1" '$3 == pat {print $1}' 2>/dev/null
+}
+
+kernel_at_least() {
+  ver=$(uname -r)
+  major=${ver%%.*}
+  rest=${ver#*.}
+  minor=${rest%%.*}
+  major=${major%%[!0-9]*}
+  minor=${minor%%[!0-9]*}
+  req_major=${1%%.*}
+  req_minor=${1#*.}
+  [ "$major" -gt "$req_major" ] && return 0
+  [ "$major" -eq "$req_major" ] && [ "$minor" -ge "$req_minor" ] && return 0
+  return 1
+}
+
+fallback_sh() {
+  # busybox --install -s
+  exec /bin/sh -i </dev/console >/dev/console 2>&1
+}
+
+pivot() {
+  if [ "${ROOTTYPE}" = "ubifs" ]; then
+    mount -t ubifs -o ro ${VERITY_MTDID} /root || { return 1; }
+  else
+    mount -o ro ${VERITY_MTDID} /root || { return 1; }
+  fi
+  umount /sys
+  umount /proc
+  umount /dev
+  mount -n -t devtmpfs devtmpfs /root/dev || { umount /root; return 1; }
+  exec switch_root /root /sbin/init || { umount  /root/dev; umount /root; return 1; }
+}
+
+mount_base() {
+  _lo_root=$1
+  [ -n "$(mounted_on ${_lo_root}/proc)" ] || mount -n -t proc proc ${_lo_root}/proc
+  [ -n "$(mounted_on ${_lo_root}/dev)" ] || mount -n -t devtmpfs devtmpfs ${_lo_root}/dev
+  [ -n "$(mounted_on ${_lo_root}/sys)" ] || mount -n -t sysfs sysfs ${_lo_root}/sys
+}
+
+for i in bin boot dev proc root mnt sbin sys var; do
+  [ -d "/$i" ] || mkdir -p /$i
+done
+
+mount_base
+
+VERITY_MTDID=$(cat /proc/cmdline | awk 'BEGIN{FS="root="}{sub(/ .*/,"",$2);print $2}')
+
+ROOTHASH=$(cat /proc/cmdline | awk 'BEGIN{FS="roothash="}{sub(/ .*/,"",$2);print $2}')
+HASH_OFFSET=$(cat /proc/cmdline | awk 'BEGIN{FS="hash_offset="}{sub(/ .*/,"",$2);print $2}')
+DMINIT=$(cat /proc/cmdline | awk 'BEGIN{FS="dm-mod.create="}{if($2~/^"/){sub(/^"/,"",$2);sub(/".*/,"",$2)}else{sub(/ .*/,"",$2)}print $2}')
+ROOTTYPE=$(cat /proc/cmdline | awk 'BEGIN{FS="rootfstype="}{sub(/ .*/,"",$2);print $2}')
+
+if kernel_at_least 6.1 && [ -n "${DMINIT}" ]; then
+  echo "assumed support dm-mod.create"
+elif [ -n "${ROOTHASH}" ] && [ -n "${HASH_OFFSET}" ]; then
+  veritysetup verify --hash-offset ${HASH_OFFSET} ${VERITY_MTDID} ${VERITY_MTDID} ${ROOTHASH} \
+    || { fallback_sh; }
+	echo "rootfs device verification successful !!!"
+else
+  echo "bypass rootfs device verification"
+fi
+
+echo "Press Enter within 3 seconds for shell"
+for sec in 3 2 1; do
+  echo "Enter to initramfs shell within $sec seconds"
+  read -t 1 _ && fallback_sh
+done
+
+pivot
+fallback_sh

@@ -485,6 +485,8 @@ linux_CONFIGFILE_qemuarm64=linux-qemuarm64.config
 linux_DEFCONFIG_qemuarm64=defconfig
 linux_MAKEARGS_qemuarm64+=ARCH=arm64 CROSS_COMPILE=$(AARCH64_CROSS_COMPILE)
 
+# linux_MAKEARGS_qemuarm64+=CONFIG_INITRAMFS_SOURCE="$(CONFIG_INITRAMFS_SOURCE)"
+
 linux_MAKE=$(MAKE) O=$(linux_BUILDDIR) $(linux_MAKEARGS_$(APP_PLATFORM)) -C $(linux_DIR)
 
 GENDIR+=$(linux_BUILDDIR)
@@ -1163,7 +1165,155 @@ mtdutils_%: | $(mtdutils_BUILDDIR)/Makefile
 	$(mtdutils_MAKE) $(PARALLEL_BUILD) $(@:mtdutils_%=%)
 
 #------------------------------------
+#
+popt_DEP=
+popt_DIR=$(PKGDIR2)/popt
+popt_BUILDDIR=$(BUILDDIR2)/popt-$(APP_BUILD)
+popt_MAKE=$(MAKE) -C $(popt_BUILDDIR)
+
+popt_INCDIR=$(BUILD_INCDIR)
+popt_LIBDIR=$(BUILD_LIBDIR)
+
+popt_ac $(popt_DIR)/configure: | $(wildcard $(popt_DIR)/autogen.sh)
+	cd $(popt_DIR) \
+	  && ./autogen.sh
+
+GENDIR+=$(popt_BUILDDIR)
+
+popt_defconfig $(popt_BUILDDIR)/Makefile: | $(popt_DIR)/configure $(popt_BUILDDIR)
+	cd $(popt_BUILDDIR) \
+	  && $(BUILD_PKGCFG_ENV) $(popt_DIR)/configure \
+	      --host=`$(CC) -dumpmachine` --prefix= \
+	      CFLAGS="$(popt_INCDIR:%=-I%)" \
+	      LDFLAGS="$(popt_LIBDIR:%=-L%)"
+
+popt_install: DESTDIR=$(BUILD_SYSROOT)
+popt_install: | $(popt_BUILDDIR)/Makefile
+	$(popt_MAKE) DESTDIR=$(DESTDIR) install
+
+$(eval $(call DEF_DESTDEP,popt))
+
+popt: | $(popt_BUILDDIR)/Makefile
+	$(popt_MAKE) $(PARALLEL_BUILD)
+
+popt_%: | $(popt_BUILDDIR)/Makefile
+	$(popt_MAKE) $(PARALLEL_BUILD) $(@:popt_%=%)
+
+#------------------------------------
+#
+libaio_DEP=
+libaio_DIR=$(PKGDIR2)/libaio
+libaio_BUILDDIR=$(BUILDDIR2)/libaio-$(APP_BUILD)
+libaio_MAKE=$(MAKE) \
+    $(foreach i,CC AR RANLIB,$(i)=$($(i))) \
+    -C $(libaio_BUILDDIR)
+
+libaio_INCDIR=$(BUILD_INCDIR)
+libaio_LIBDIR=$(BUILD_LIBDIR)
+
+GENDIR+=$(libaio_BUILDDIR)
+
+libaio_defconfig $(libaio_BUILDDIR)/Makefile: | $(libaio_BUILDDIR)
+	rsync -a $(RSYNC_VERBOSE) --ignore-missing-args $(libaio_DIR)/* $(libaio_BUILDDIR)/
+
+libaio_install: DESTDIR=$(BUILD_SYSROOT)
+libaio_install: | $(libaio_BUILDDIR)/Makefile
+	$(libaio_MAKE) DESTDIR=$(DESTDIR) prefix=/ install
+
+$(eval $(call DEF_DESTDEP,libaio))
+
+libaio: | $(libaio_BUILDDIR)/Makefile
+	$(libaio_MAKE) $(PARALLEL_BUILD)
+
+libaio_%: | $(libaio_BUILDDIR)/Makefile
+	$(libaio_MAKE) $(PARALLEL_BUILD) $(@:libaio_%=%)
+
+#------------------------------------
+#
+lvm2_DEP=libaio
+lvm2_DIR=$(PKGDIR2)/lvm2
+lvm2_BUILDDIR=$(BUILDDIR2)/lvm2-$(APP_BUILD)
+lvm2_MAKE=$(MAKE) -C $(lvm2_BUILDDIR)
+
+lvm2_INCDIR=$(BUILD_INCDIR)
+lvm2_LIBDIR=$(BUILD_LIBDIR)
+
+GENDIR+=$(lvm2_BUILDDIR)
+
+# bug in upstream - inproper reference source while build out of tree
+lvm2_defconfig $(lvm2_BUILDDIR)/Makefile: | $(lvm2_DIR)/configure $(lvm2_BUILDDIR)
+	rsync -a $(RSYNC_VERBOSE) --ignore-missing-args $(lvm2_DIR)/* $(lvm2_BUILDDIR)/
+	cd $(lvm2_BUILDDIR) \
+	  && $(BUILD_PKGCFG_ENV) ./configure \
+	      --host=`$(CC) -dumpmachine` --prefix= \
+	      CFLAGS="$(lvm2_INCDIR:%=-I%)" \
+	      LDFLAGS="$(lvm2_LIBDIR:%=-L%)"
+
+lvm2_install: DESTDIR=$(BUILD_SYSROOT)
+lvm2_install: | $(lvm2_BUILDDIR)/Makefile
+	$(lvm2_MAKE) DESTDIR=$(DESTDIR) install
+	$(MAKE) -C $(lvm2_BUILDDIR)/libdm DESTDIR=$(DESTDIR) install_pkgconfig
+
+$(eval $(call DEF_DESTDEP,lvm2))
+
+lvm2: | $(lvm2_BUILDDIR)/Makefile
+	$(lvm2_MAKE) $(PARALLEL_BUILD)
+
+lvm2_%: | $(lvm2_BUILDDIR)/Makefile
+	$(lvm2_MAKE) $(PARALLEL_BUILD) $(@:lvm2_%=%)
+
+#------------------------------------
+#
+cryptsetup_DEP=popt lvm2 jsonc openssl utilinux
+cryptsetup_DIR=$(PKGDIR2)/cryptsetup
+cryptsetup_BUILDDIR=$(BUILDDIR2)/cryptsetup-$(APP_PLATFORM)
+cryptsetup_MESON=. $(PYVENVDIR)/bin/activate && $(1) meson
+
+cryptsetup_INCDIR=$(BUILD_INCDIR)
+cryptsetup_LIBDIR=$(BUILD_LIBDIR)
+
+cryptsetup_CROSSFILE-bp=$(BUILDDIR)/meson-aarch64-$(APP_PLATFORM).ini
+cryptsetup_CROSSFILE-qemuarm64=$(BUILDDIR)/meson-aarch64-$(APP_PLATFORM).ini
+cryptsetup_CROSSFILE-air192=$(BUILDDIR)/meson-arm-$(APP_PLATFORM).ini
+
+GENDIR+=$(BUILDDIR) $(cryptsetup_BUILDDIR)
+
+ifneq ($(cryptsetup_CROSSFILE-$(APP_PLATFORM)),)
+cryptsetup_cross_file: $(cryptsetup_CROSSFILE-$(APP_PLATFORM))
+endif
+
+# Configure needs the target headers, libraries and pkg-config metadata first.
+.PHONY: cryptsetup_dependencies cryptsetup_defconfig cryptsetup cryptsetup_install
+cryptsetup_dependencies:
+	$(MAKE) $(addsuffix _destdep_install,$(cryptsetup_DEP))
+	$(MAKE) -C $(lvm2_BUILDDIR)/libdm DESTDIR=$(BUILD_SYSROOT) install_pkgconfig
+
+cryptsetup_defconfig $(cryptsetup_BUILDDIR)/build.ninja: | cryptsetup_dependencies $(cryptsetup_BUILDDIR) $(PYVENVDIR) $(cryptsetup_CROSSFILE-$(APP_PLATFORM))
+	$(call cryptsetup_MESON,$(BUILD_PKGCFG_ENV)) setup $(if $(wildcard $(cryptsetup_BUILDDIR)/build.ninja),--reconfigure) \
+	    $(cryptsetup_CROSSFILE-$(APP_PLATFORM):%=--cross-file %) \
+	    --prefix=/ \
+	    --libdir=lib \
+	    -Dasciidoc=disabled \
+	    -Dssh-token=false \
+		-Dc_args="$(cryptsetup_INCDIR:%=-I%)" \
+		-Dcpp_args="$(cryptsetup_INCDIR:%=-I%)" \
+		-Dc_link_args="$(cryptsetup_LIBDIR:%=-L%) $(cryptsetup_LIBDIR:%=-Wl,-rpath-link=%)" \
+		-Dcpp_link_args="$(cryptsetup_LIBDIR:%=-L%) $(cryptsetup_LIBDIR:%=-Wl,-rpath-link=%)" \
+	    $(cryptsetup_BUILDDIR) $(cryptsetup_DIR)
+
+cryptsetup_install: DESTDIR=$(BUILD_SYSROOT)
+cryptsetup_install: | $(cryptsetup_BUILDDIR)/build.ninja
+	$(call cryptsetup_MESON) compile $(MESON_VERBOSE) -C $(cryptsetup_BUILDDIR)
+	$(call cryptsetup_MESON) install --destdir=$(DESTDIR) -C $(cryptsetup_BUILDDIR)
+
+$(eval $(call DEF_DESTDEP,cryptsetup))
+
+cryptsetup: | $(cryptsetup_BUILDDIR)/build.ninja
+	$(call cryptsetup_MESON) compile $(MESON_VERBOSE) -C $(cryptsetup_BUILDDIR)
+
+#------------------------------------
 # currently build for ub20
+# https://gitlab.com/qemu-project/qemu.git
 #
 qemu_DEP=mtdutils glib
 qemu_DIR=$(PKGDIR2)/qemu
@@ -4400,6 +4550,24 @@ dist-qemuarm64_phase1:
 	$(RMTREE) $(BUILD_SYSROOT)/lib/modules
 	$(MAKE) INSTALL_MOD_PATH=$(BUILD_SYSROOT) linux_modules_install
 	$(MAKE) dist_rootfs_phase1
+
+dist-qemuarm64_initramfs: initramfs_DIR=$(BUILD)/initramfs-$(APP_PLATFORM)
+dist-qemuarm64_initramfs: initramfs_devlist=$(BUILD)/initramfs-devlist-$(APP_PLATFORM)
+dist-qemuarm64_initramfs: | $(dist_DIR)/$(APP_PLATFORM)/boot
+	$(RMTREE) $(initramfs_DIR)
+	for i in bin boot dev proc root mnt sbin sys var; do \
+	  mkdir -p $(initramfs_DIR)/$i; \
+	done
+	{ : \
+	  && echo "dir /dev 0755 0 0" \
+	  && echo "nod /dev/console 0600 0 0 c 5 1" \
+	  && file /init initramfs/init.sh 755 0 0
+	} >$(initramfs_devlist)
+	linux_initramfs_SRC?=$(BUILDDIR)/devlist
+	linux_initramfs:
+		cd $(linux_BUILDDIR) && \
+		bash $(PKGDIR)/linux/scripts/gen_initramfs_list.sh \
+			-o $(DESTDIR)/initramfs.cpio.gz $(linux_initramfs_SRC)
 
 dist-qemuarm64_phase2: | $(dist_DIR)/$(APP_PLATFORM)/boot
 dist-qemuarm64_phase2: | $(dist_DIR)/$(APP_PLATFORM)/rootfs/lib
