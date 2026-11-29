@@ -68,6 +68,17 @@ JOBS=4 ./builder/build_mesa3d.sh all
 ./builder/build_mesa3d.sh package
 ```
 
+The commands above default to QEMU. For BeaglePlay, use the same platform for
+every stage:
+
+```sh
+APP_PLATFORM=bp JOBS=4 ./builder/build_mesa3d.sh all
+APP_PLATFORM=bp ./builder/build_mesa3d.sh package
+```
+
+Both builds use software rendering. The BeaglePlay target selects its dependency
+sysroot and output paths without enabling PowerVR.
+
 The script automatically activates `algae-bp/.venv` for `check` and every
 build/package stage. Set `PYVENVDIR=/absolute/path/to/venv` to use another
 environment. `help` and `manifest` do not require a venv.
@@ -106,8 +117,19 @@ Defaults:
   `spirv-llvm-translator`, `glslang`). SPIRV-Headers defaults to
   `spirv-tools/external/spirv-headers`; override `HEADERS` if needed.
 - Compiler: `cross/aarch64-linux-gnu/bin/aarch64-linux-gnu-` beneath algae-bp.
-- Output: `algae-bp/build/mesa3d-stack`; override `OUT` to start a fresh build.
-- Native tools/libraries: `$OUT/host`.
+- Output: `$SRC/build/mesa3d-stack-qemuarm64` or
+  `$SRC/build/mesa3d-stack-bp`. Each contains its own target caches,
+  staging tree, and `mesa3d-$APP_PLATFORM-aarch64.tar.xz` package.
+  Keep `OUT` and `ROOT` separate when overriding them. Leave the
+  existing unsuffixed build at its original path to preserve cached paths.
+  To reuse that QEMU build, explicitly set
+  `APP_PLATFORM=qemuarm64 OUT="$(realpath ../build/mesa3d-stack)"`.
+- Shared build tree: `COMMON_OUT=$SRC/build/mesa3d-stack`. It holds native
+  LLVM, SPIR-V tools, glslang, Mesa compiler tools and libclc builds. Native
+  tools and libraries install to `HOST=$COMMON_OUT/host`. The libclc SPIR-V
+  builtins are copied into each target staging tree.
+- Run builds sharing `COMMON_OUT` sequentially. Use a separate `COMMON_OUT`
+  for different host inputs or concurrent builds.
 - Target staging tree: `$OUT/root`, installed with prefix `/usr` and DESTDIR.
 - Compiler libc sysroot: queried from GCC; override `GCC_SYSROOT` if required.
 - General target packages: `TARGET_SYSROOT=$SRC/build/sysroot-$APP_PLATFORM`,
@@ -118,12 +140,13 @@ The compiler sysroot supplies libc and the C++ runtime. `TARGET_SYSROOT` and
 `HOST_SYSROOT` are dependency inputs, not installation destinations or replacements
 for GCC's libc sysroot. Both root-level `include`/`lib` and `usr/include`/`usr/lib`
 layouts are supported, including lib64 and compiler-triplet library directories.
-Mesa/LLVM/SPIR-V outputs remain under `$OUT/root` and `$OUT/host` and take
+Mesa/LLVM/SPIR-V outputs remain under `$OUT/root` and `$HOST` and take
 precedence over general dependencies.
 
 CMake, Meson, bindgen and direct compiler invocations use the appropriate input
 root. The script generates per-architecture pkg-config metadata under
-`$OUT/pkgconfig-{host,target}` through `builder/mesa3d-pkgconfig.py`. Each file's
+`$COMMON_OUT/pkgconfig-host` and `$OUT/pkgconfig-target` through
+`builder/mesa3d-pkgconfig.py`. Each file's
 paths are relocated relative to its owning root, so `prefix=`, `prefix=/` and
 `prefix=/usr` can coexist without a global `PKG_CONFIG_SYSROOT_DIR`. Source
 metadata is never edited. Target discovery excludes build-PC system packages;
@@ -202,7 +225,7 @@ After installing into the guest's `/usr`:
 . /mesa-software-env.sh
 vulkaninfo --summary
 clinfo
-# Run an EGL surfaceless OpenGL/OpenGL ES test, e.g. your own EGL pbuffer test.
+# Build and run package/tester_gl2; see the guide linked below.
 ```
 
 Expect llvmpipe for GL, lavapipe/llvmpipe for Vulkan, and a Rusticl llvmpipe
@@ -211,6 +234,11 @@ a Vulkan compute or rendering workload, and an OpenCL vector-add kernel with
 results checked on the CPU. The generated environment forces CPU rendering and
 selects the lavapipe ICD. It assumes deployment under `/usr`; changing the
 installation location requires adjusting the environment and ICD paths.
+
+For C OpenGL/GLES and Vulkan pixel-readback tests, QEMU launch commands and
+host NFS setup, see [tester_gl2](../package/tester_gl2/README.md).
+The test Makefile selects the staged Mesa tree and target dependencies using
+the same `APP_PLATFORM` value.
 
 ## BeaglePlay hardware follow-up
 

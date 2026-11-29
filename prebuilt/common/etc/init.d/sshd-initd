@@ -24,8 +24,8 @@ sshd_start () {
     cmd_run chmod 0755 ${_lo_emptydir} || { log_e "failed"; return 1; }
   fi
 
-  if ! find /etc -iname ssh_host_ecdsa_key \
-      -o -iname ssh_host_ed25519_key -o -iname ssh_host_rsa_key; then
+  if [ -z "$(find /etc -iname ssh_host_ecdsa_key \
+      -o -iname ssh_host_ed25519_key -o -iname ssh_host_rsa_key)" ]; then
     cmd_run ssh-keygen -A || { log_e "failed"; return 1; }
   fi
 

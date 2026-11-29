@@ -8,8 +8,9 @@ fi' 0
 APP_PLATFORM=${APP_PLATFORM:-qemuarm64}
 TOP=$(cd -- "$(dirname -- "$0")/.." && pwd)
 SRC=${SRC:-$(dirname -- "$TOP")}
-OUT=${OUT:-$SRC/build/mesa3d-stack}
-HOST=${HOST:-$OUT/host}
+OUT=${OUT:-$SRC/build/mesa3d-stack-$APP_PLATFORM}
+COMMON_OUT=${COMMON_OUT:-$SRC/build/mesa3d-stack}
+HOST=${HOST:-$COMMON_OUT/host}
 ROOT=${ROOT:-$OUT/root}
 CROSS=${CROSS:-$TOP/cross/aarch64-linux-gnu/bin/aarch64-linux-gnu-}
 GCC_SYSROOT=${GCC_SYSROOT:-$("${CROSS}gcc" -print-sysroot)}
@@ -73,6 +74,7 @@ activate_venv() {
 help() {
   cat <<HELP
 Usage: builder/build_mesa3d.sh COMMAND
+  --print=NAME    print the resolved value of a shell variable and exit
   check           check source trees, cross compiler and build prerequisites
   manifest        print current source revisions (does not fetch or checkout)
   all             check, then build/install all stages in dependency order
@@ -88,20 +90,24 @@ Usage: builder/build_mesa3d.sh COMMAND
   mesa-target     configure, build and stage Mesa
   test-tools      build/stage eglinfo, vulkaninfo, clinfo and their API loaders
   package         tar the staged target files and runtime environment
-Variables: APP_PLATFORM SRC OUT HOST ROOT CROSS GCC_SYSROOT TARGET_SYSROOT HOST_SYSROOT
+Variables: APP_PLATFORM SRC COMMON_OUT OUT HOST ROOT CROSS GCC_SYSROOT TARGET_SYSROOT HOST_SYSROOT
            HEADERS TEST_SRC JOBS (default based on available RAM).
 
 APP_PLATFORM=$APP_PLATFORM
 TOP=$TOP
 SRC=$SRC
 OUT=$OUT
-TARGET_SYSROOT defaults to $SRC/build/sysroot-$APP_PLATFORM (qemuarm64).
+COMMON_OUT=$COMMON_OUT
+Set APP_PLATFORM=bp for BeaglePlay or APP_PLATFORM=qemuarm64 for QEMU (default).
+TARGET_SYSROOT defaults to $SRC/build/sysroot-$APP_PLATFORM.
 HOST_SYSROOT defaults to $SRC/build/sysroot-ub20. General dependencies are not built.
 TEST_SRC defaults to $SRC alongside the main sources; see docs for source URLs.
 Builds run in a systemd user scope with RAM-based memory and CPU limits.
 PYVENVDIR defaults to algae-bp/.venv; activated for check and all build/package stages.
 Create it with make pyvenv. Help and manifest do not require a venv.
-All outputs default to algae-bp/build/mesa3d-stack. No source updates or patches.
+Native tools and caches are shared under COMMON_OUT.
+Use a separate OUT and ROOT for each platform.
+Both platforms build the same software Mesa drivers. No source updates or patches.
 Individual stages require their preceding dependencies to have been installed.
 HELP
 }
@@ -156,7 +162,7 @@ check() {
 prepare() {
   dependency_setup
   # Paths go into CMake/Meson files. Reject characters requiring special quoting.
-  for path in "$SRC" "$OUT" "$HOST" "$ROOT" "$CROSS" "$GCC_SYSROOT" "$HEADERS" "$TEST_SRC" "$TARGET_SYSROOT" "$HOST_SYSROOT" "$cxx_runtime"; do
+  for path in "$SRC" "$OUT" "$COMMON_OUT" "$HOST" "$ROOT" "$CROSS" "$GCC_SYSROOT" "$HEADERS" "$TEST_SRC" "$TARGET_SYSROOT" "$HOST_SYSROOT" "$cxx_runtime"; do
     case "$path" in
       *[[:space:]]*|*\'*|*\"*|*\;*|*\\*)
         fail "use absolute paths without whitespace/quotes/semicolons/backslashes: $path" ;;
@@ -219,14 +225,14 @@ dependency_setup() {
   TARGET_LINK_FLAGS="$TARGET_LIBRARY_FLAGS -Wl,-rpath-link,$(dirname -- "$cxx_runtime")"
   TARGET_MESON_LINK_ARGS=$(python3 -c 'import shlex, sys; print(repr(shlex.split(sys.argv[1])))' "--sysroot=$GCC_SYSROOT $TARGET_LINK_FLAGS")
   HOST_MESON_LINK_ARGS=$(python3 -c 'import shlex, sys; print(repr(shlex.split(sys.argv[1])))' "$HOST_LIBRARY_FLAGS")
-  mkdir -p "$OUT"
-  for arch in host target; do
-    cat > "$OUT/pkg-config-$arch" <<'WRAPPER'
+  mkdir -p "$OUT" "$COMMON_OUT"
+  for wrapper in "$COMMON_OUT/pkg-config-host" "$OUT/pkg-config-target"; do
+    cat > "$wrapper" <<'WRAPPER'
 #!/bin/sh
 # Metadata is already relocated per package. Disable automatic prefix guessing.
 exec pkg-config --dont-define-prefix "$@"
 WRAPPER
-    chmod +x "$OUT/pkg-config-$arch"
+    chmod +x "$wrapper"
   done
 }
 
@@ -238,11 +244,11 @@ deps_target() (
 )
 
 native_env() {
-  python3 "$TOP/builder/mesa3d-pkgconfig.py" "$OUT/pkgconfig-host" \
+  python3 "$TOP/builder/mesa3d-pkgconfig.py" "$COMMON_OUT/pkgconfig-host" \
     native "$HOST" relocate "$HOST_SYSROOT"
   unset PKG_CONFIG_SYSROOT_DIR PKG_CONFIG_LIBDIR
-  export PKG_CONFIG_PATH="$OUT/pkgconfig-host"
-  export PKG_CONFIG="$OUT/pkg-config-host"
+  export PKG_CONFIG_PATH="$COMMON_OUT/pkgconfig-host"
+  export PKG_CONFIG="$COMMON_OUT/pkg-config-host"
   export CMAKE_PREFIX_PATH="$HOST:$HOST_SYSROOT:$HOST_SYSROOT/usr"
   export LD_LIBRARY_PATH="$HOST_LIBRARY_PATH${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
   export LIBCLANG_PATH="$HOST/lib"
@@ -264,12 +270,14 @@ cmake_build() (
   name=$1 source=$2 arch=$3; shift 3
   set -- -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_POSITION_INDEPENDENT_CODE=ON "$@"
   if [ "$arch" = target ]; then
+    build_dir="$OUT/$name"
     target_env
     set -- -DCMAKE_TOOLCHAIN_FILE="$OUT/target.cmake" -DCMAKE_INSTALL_PREFIX=/usr \
       -DCMAKE_C_FLAGS="$TARGET_INCLUDE_FLAGS" -DCMAKE_CXX_FLAGS="$TARGET_INCLUDE_FLAGS" \
       -DCMAKE_EXE_LINKER_FLAGS="$TARGET_LINK_FLAGS" \
       -DCMAKE_SHARED_LINKER_FLAGS="$TARGET_LINK_FLAGS" "$@"
   else
+    build_dir="$COMMON_OUT/$name"
     native_env
     set -- -DCMAKE_C_COMPILER="$(command -v gcc)" -DCMAKE_CXX_COMPILER="$(command -v g++)" \
       -DCMAKE_AR="$(command -v ar)" -DCMAKE_RANLIB="$(command -v ranlib)" -DCMAKE_INSTALL_PREFIX="$HOST" \
@@ -279,12 +287,12 @@ cmake_build() (
       -DCMAKE_SHARED_LINKER_FLAGS="$HOST_LIBRARY_FLAGS" "$@"
   fi
   set -- -DPKG_CONFIG_EXECUTABLE="$PKG_CONFIG" "$@"
-  run cmake -G Ninja -S "$source" -B "$OUT/$name" "$@"
-  run_limited cmake --build "$OUT/$name" --parallel "$JOBS"
+  run cmake -G Ninja -S "$source" -B "$build_dir" "$@"
+  run_limited cmake --build "$build_dir" --parallel "$JOBS"
   if [ "$arch" = target ]; then
-    run env DESTDIR="$ROOT" cmake --install "$OUT/$name"
+    run env DESTDIR="$ROOT" cmake --install "$build_dir"
   else
-    run cmake --install "$OUT/$name"
+    run cmake --install "$build_dir"
   fi
 )
 
@@ -293,9 +301,9 @@ llvm() (
   set --
   if [ "$arch" = target ]; then
     [ -x "$HOST/bin/llvm-tblgen" ] || fail 'run llvm-host first'
-    set -- -DLLVM_USE_HOST_TOOLS=ON -DLLVM_NATIVE_TOOL_DIR="$OUT/llvm-host/bin" \
-      -DLLVM_TABLEGEN="$OUT/llvm-host/bin/llvm-tblgen" \
-      -DCLANG_TABLEGEN="$OUT/llvm-host/bin/clang-tblgen" \
+    set -- -DLLVM_USE_HOST_TOOLS=ON -DLLVM_NATIVE_TOOL_DIR="$COMMON_OUT/llvm-host/bin" \
+      -DLLVM_TABLEGEN="$COMMON_OUT/llvm-host/bin/llvm-tblgen" \
+      -DCLANG_TABLEGEN="$COMMON_OUT/llvm-host/bin/clang-tblgen" \
       -DLLVM_DEFAULT_TARGET_TRIPLE=aarch64-unknown-linux-gnu \
       -DLLVM_HOST_TRIPLE=aarch64-unknown-linux-gnu
   fi
@@ -335,23 +343,23 @@ glslang_host() {
 
 mesa_host() {
   native_env
-  cat > "$OUT/host-native.ini" <<MESON
+  cat > "$COMMON_OUT/host-native.ini" <<MESON
 [binaries]
 c = '$(command -v gcc)'
 cpp = '$(command -v g++)'
-pkg-config = '$OUT/pkg-config-host'
+pkg-config = '$COMMON_OUT/pkg-config-host'
 [built-in options]
 c_args = ['-I$HOST/include', '-I$HOST_SYSROOT/include', '-I$HOST_SYSROOT/usr/include']
 cpp_args = ['-I$HOST/include', '-I$HOST_SYSROOT/include', '-I$HOST_SYSROOT/usr/include']
 c_link_args = $HOST_MESON_LINK_ARGS
 cpp_link_args = $HOST_MESON_LINK_ARGS
 MESON
-  meson_setup "$OUT/mesa-host" --native-file="$OUT/host-native.ini" --prefix="$HOST" --libdir=lib --buildtype=release \
+  meson_setup "$COMMON_OUT/mesa-host" --native-file="$COMMON_OUT/host-native.ini" --prefix="$HOST" --libdir=lib --buildtype=release \
     -Dgallium-drivers=[] -Dvulkan-drivers=[] -Dplatforms=[] -Dglx=disabled \
     -Dopengl=false -Degl=disabled -Dgbm=disabled -Dgles1=disabled -Dgles2=disabled \
     -Dllvm=enabled -Dshared-llvm=enabled -Dmesa-clc=enabled -Dinstall-mesa-clc=true
-  run_limited meson compile -C "$OUT/mesa-host" -j "$JOBS"
-  run meson install --no-rebuild -C "$OUT/mesa-host"
+  run_limited meson compile -C "$COMMON_OUT/mesa-host" -j "$JOBS"
+  run meson install --no-rebuild -C "$COMMON_OUT/mesa-host"
 }
 
 libclc() {
@@ -525,9 +533,23 @@ unset mesa_icd
 ENV
 }
 
+print_var() {
+  case "$1" in
+    ''|[0-9]*|*[!a-zA-Z0-9_]*) fail "invalid variable name: $1" ;;
+  esac
+  # Only a validated identifier is interpolated into the shell expression.
+  eval '[ "${'${1}'+set}" = set ]' || fail "variable is unset: $1"
+  eval 'printf "%s\n" "${'${1}'}"'
+}
+
 command=${1:-help}
 
 case "$command" in
+--print=*)
+  [ "$#" -eq 1 ] || fail '--print=NAME takes no additional arguments'
+  print_var "${command#--print=}"
+  exit
+  ;;
 help|-h|--help)
   help; exit
   ;;
@@ -597,6 +619,6 @@ test-tools)
 package)
   [ -f "$ROOT/usr/lib/libRusticlOpenCL.so" ] || fail 'build Mesa before packaging'
   runtime_env
-  run tar -C "$ROOT" -cJf "$OUT/mesa3d-aarch64.tar.xz" .
+  run tar -C "$ROOT" -cJf "$OUT/mesa3d-$APP_PLATFORM-aarch64.tar.xz" .
   ;;
 esac

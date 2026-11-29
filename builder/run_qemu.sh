@@ -18,16 +18,20 @@ cmd_run() {
   "$@"
 }
 
-_pri_destdir="destdir/qemuarm64"
+_pri_destdir="${QEMU_DESTDIR:-destdir/qemuarm64}"
 
 # _lo_qemuargs_bootdisk="-drive id=boot,file=fat:rw:${_pri_destdir}/boot,format=raw,media=disk"
 # _lo_qemuargs_rootdisk="-drive id=rootfs,file=${_pri_destdir}/rootfs.img,format=raw,media=disk,if=none -device virtio-blk-device,drive=rootfs"
 _lo_qemuargs_bootdisk="-drive id=boot,file=fat:rw:${_pri_destdir}/boot,format=raw,if=none -device virtio-blk-device,drive=boot"
 _lo_qemuargs_rootdisk="-drive id=rootfs,file=${_pri_destdir}/rootfs.img,format=raw,if=none -device virtio-blk-device,drive=rootfs"
 
-_lo_qemuargs_nic1_hostfwd1="hostfwd=tcp::2222-:22"
+_lo_qemuargs_nic1_hostfwd1="hostfwd=tcp:127.0.0.1:${QEMU_SSH_PORT:-2222}-:22"
 _lo_qemuargs_nic1="-netdev type=user,id=my-shrd-net${_lo_qemuargs_nic1_hostfwd1:+,$_lo_qemuargs_nic1_hostfwd1} -device virtio-net-device,netdev=my-shrd-net"
 _lo_qemuargs_usb1="-device qemu-xhci,id=xhci"
+
+_lo_qemuargs_graphic="-display ${QEMU_DISPLAY:-gtk} -device virtio-gpu-device -serial mon:stdio"
+_lo_qemuargs_graphic="${_lo_qemuargs_graphic} -global virtio-mmio.force-legacy=false"
+
 
 _lo_qemuargs_aic8800d80=
 # a69c:5721 aicsemi Aic MSC
@@ -42,7 +46,7 @@ _lo_qemuargs_usbbt1=
 _lo_qemuargs_usbbt1="${_lo_qemuargs_usbbt1} -device usb-host,bus=xhci.0,vendorid=0x0a12,productid=0x0001"
 
 cmd_qemu_base1="qemu-system-aarch64"
-cmd_qemu_base1="${cmd_qemu_base1} -cpu cortex-a57 -m 512M -smp 2"
+cmd_qemu_base1="${cmd_qemu_base1} -cpu cortex-a57 -m ${QEMU_MEMORY:-512M} -smp ${QEMU_CPUS:-2}"
 cmd_qemu_base1="${cmd_qemu_base1} -machine virt,virtualization=on,secure=off"
 # cmd_qemu_base1="${cmd_qemu_base1} -nographic"
 
@@ -73,18 +77,22 @@ start_uboot() {
   _lo_cmd_qemu="${cmd_qemu_bootroot2}"
   _lo_dtb="${_pri_destdir}/boot/qemuarm64.dtb"
   _lo_ub="${_pri_destdir}/boot/u-boot.bin"
-  _lo_qemuargs="${_lo_qemuargs} -nographic"
-
+  
   # device_add usb-host,vendorid=0xa69c,productid=0x8d80
   _lo_qemuargs="${_lo_qemuargs} ${_lo_qemuargs_usb1} ${_lo_qemuargs_aic8800d80}"
   _lo_qemuargs="${_lo_qemuargs} ${_lo_qemuargs_usbbt1}"
+  if [ -n "$NOGRAPHIC" ]; then
+    _lo_qemuargs="${_lo_qemuargs} -nographic"
+  else
+    _lo_qemuargs="${_lo_qemuargs} ${_lo_qemuargs_graphic}"
+  fi
 
   if [ ! -f "${_lo_dtb}" ]; then
     # shellcheck disable=SC2086
     cmd_run ${_lo_cmd_qemu} -M virt,dumpdtb=${_lo_dtb}
     cmd_run dtc -I dtb -O dts ${_lo_dtb} -o ${_lo_dtb%.dtb}.dts
   fi
- 
+
   # shellcheck disable=SC2086
   cmd_run ${_lo_cmd_qemu} \
     -bios ${_lo_ub} \
@@ -92,25 +100,26 @@ start_uboot() {
     "$@"
 }
 
+# Direct boot omits the FAT boot drive: the root disk is unambiguously /dev/vda.
+# DISPLAY is the host X11 variable; use QEMU_DISPLAY to select the QEMU backend.
 start_kernel() {
-  # shellcheck disable=SC2086
-  _lo_cmd_qemu="${cmd_qemu_bootroot2}"
-
-  # _lo_cmd_qemu="${_lo_cmd_qemu} -nographic"
-  _lo_cmd_qemu="${_lo_cmd_qemu} -display gtk -device virtio-gpu"
-  _lo_cmd_qemu="${_lo_cmd_qemu} -serial mon:stdio"
-
-  _lo_qemuargs="${_lo_qemuargs} ${_lo_qemuargs_xhci} ${_lo_qemuargs_aic8800d80}"
-
-  _lo_kernel="${_pri_destdir}/boot/Image"
-  _lo_bootargs="console=ttyAMA0 root=/dev/vda rw rootwait"
-  _lo_bootargs="${_lo_bootargs:+${_lo_bootargs} }init=/sbin/init rdinit=/bin/sh debug"
-
-  # shellcheck disable=SC2086
-  cmd_run ${_lo_cmd_qemu} \
-    -kernel ${_lo_kernel} \
-    --append "$_lo_bootargs" \
-    "$@"
+  local display=${QEMU_DISPLAY:-gtk}
+  local -a args=(
+    -cpu cortex-a57 -m "${QEMU_MEMORY:-2048M}" -smp "${QEMU_CPUS:-2}"
+    -machine virt,virtualization=on,secure=off
+    -drive "id=rootfs,file=${_pri_destdir}/rootfs.img,format=raw,if=none"
+    -device virtio-blk-device,drive=rootfs
+    -netdev "user,id=my-shrd-net,${_lo_qemuargs_nic1_hostfwd1}"
+    -device virtio-net-device,netdev=my-shrd-net
+  )
+  if [[ "$display" == none ]]; then
+    args+=(-nographic)
+  else
+    args+=(-display "$display" -device virtio-gpu-device -serial mon:stdio)
+  fi
+  args+=(-kernel "${_pri_destdir}/boot/Image"
+    -append "console=ttyAMA0 root=/dev/vda rw rootwait init=/sbin/init ${QEMU_BOOTARGS:-}")
+  cmd_run "${QEMU_BIN:-qemu-system-aarch64}" "${args[@]}" "$@"
 }
 
 show_help() {
@@ -122,6 +131,13 @@ USAGE
 
 OPTIONS
   --help   Show this help
+
+ENVIRONMENT (start_kernel)
+  QEMU_DISPLAY=gtk|none|...  Display backend; none for serial-only Mesa tests
+  QEMU_MEMORY=2048M QEMU_CPUS=2 QEMU_SSH_PORT=2222
+  QEMU_DESTDIR=destdir/qemuarm64 QEMU_BOOTARGS="..."
+  Host NFS is reachable at 10.0.2.2 with the user network backend.
+  See package/tester_gl2/README.md for host exports and guest commands.
 
 COMMAND
   run_qemu      - Run qemu
@@ -154,7 +170,7 @@ while [ -n "$1" ]; do
   -h|--help)
     shift
     show_help
-    exit 1
+    exit 0
     ;;
   --)
     shift
@@ -166,15 +182,10 @@ done
 log_d "Escape sequence: ctrl-a x"
 log_d "Run command: $*"
 
-if [ -z "$1" ]; then
-  shift
-  start_uboot "$@"
-  exit
-fi
-
-if typeset -F | grep -q "declare -f $1"; then
-  "$@"
-fi
-
-show_help
-exit 1
+command=${1:-start_uboot}
+[[ $# -eq 0 ]] || shift
+[[ ${1:-} != -- ]] || shift
+case "$command" in
+  run_qemu|start_uboot|start_kernel|query_nic_model) "$command" "$@"; exit $? ;;
+  *) log_e "Unknown command: $command"; show_help; exit 2 ;;
+esac
