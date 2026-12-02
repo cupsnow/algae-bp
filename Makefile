@@ -4429,7 +4429,7 @@ endef
 
 $(eval $(call SIMPLE_APP2,dummy1))
 
-tester1_DEP+=zlib libnl x264 live555 wpasup
+tester1_DEP+=zlib libnl x264 live555 wpasup libgpiod
 $(eval $(call SIMPLE_APP2,tester1))
 
 $(eval $(call SIMPLE_APP2,cltest2))

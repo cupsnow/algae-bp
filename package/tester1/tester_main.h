@@ -33,7 +33,7 @@ extern "C" {
 #define TESTER_SECTION_STRINGIFY(_s) # _s
 #define TESTER_SECTION_STRINGIFY2(_s) TESTER_SECTION_STRINGIFY(_s)
 
-#define TESTER_SECTION_ALIGN 64
+#define TESTER_SECTION_ALIGN sizeof(void*)
 #define TESTER_SECTION(_name) \
 	extern char __start_ ## _name[1]; \
 	extern char __stop_ ## _name[1];
@@ -51,12 +51,16 @@ typedef const struct {
 	int (*run)(void*, int, const char**);
 } tester_section_entry_t;
 
+#define TESTER_SECTION_ENTRY_PTR(_name, _ent) \
+	TESTER_SECTION_ATTR(tester_section) static tester_section_entry_t \
+		*_name ## _test_section_entry_ptr = (tester_section_entry_t*)_ent
+
 #define TESTER_SECTION_ENTRY(_name, _run) \
-	static tester_section_entry_t TESTER_SECTION_ATTR(tester_section) \
-	_name ## test_section_entry = { \
+	static tester_section_entry_t _name ## _test_section_entry = { \
 		.name = TESTER_SECTION_STRINGIFY2(_name), \
 		.run = _run, \
-	}
+	}; \
+	TESTER_SECTION_ENTRY_PTR(_name, &_name ## _test_section_entry)
 
 #ifdef __cplusplus
 } /* extern "C" */

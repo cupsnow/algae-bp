@@ -173,17 +173,17 @@ $(eval $(call TESTER1_APP2,tester_suite, \
 ARTIFACT+=$(tester_suite_BIN)
 
 $(tester_suite_BIN)-strip: $(tester_suite_BUILDDIR)/$(tester_suite_BIN)
+	$(CROSS_COMPILE)objdump -xTdS $(tester_suite_BUILDDIR)/$(tester_suite_BIN) >$(tester_suite_BUILDDIR)/$(tester_suite_BIN).dism
 	# strip all
 	cp -v $(tester_suite_BUILDDIR)/$(tester_suite_BIN) $(tester_suite_BUILDDIR)/$(tester_suite_BIN)-strip
 	$(CROSS_COMPILE)strip $(tester_suite_BUILDDIR)/$(tester_suite_BIN)-strip
-	# strip except the section name: "test_section" 
-	cp -v $(tester_suite_BUILDDIR)/$(tester_suite_BIN) $(tester_suite_BUILDDIR)/$(tester_suite_BIN)-strip2
-	$(CROSS_COMPILE)strip -K __start_tester_section -K __stop_tester_section \
-	    $(tester_suite_BUILDDIR)/$(tester_suite_BIN)-strip2
 	# test to read the section name from nm (expect error for fully strip)
 	-$(CROSS_COMPILE)nm -S $(tester_suite_BUILDDIR)/$(tester_suite_BIN)-strip | grep tester_section 
+	# strip except the section name: "test_section" 
+	cp -v $(tester_suite_BUILDDIR)/$(tester_suite_BIN) $(tester_suite_BUILDDIR)/$(tester_suite_BIN)-strip2
+	$(CROSS_COMPILE)strip -K __start_tester_section -K __stop_tester_section $(tester_suite_BUILDDIR)/$(tester_suite_BIN)-strip2
 	# test to read the section name from nm
-	$(CROSS_COMPILE)nm -S $(tester_suite_BUILDDIR)/$(tester_suite_BIN)-strip2 | grep tester_section 
+	$(CROSS_COMPILE)nm -S $(tester_suite_BUILDDIR)/$(tester_suite_BIN)-strip2 | grep tester_section
 ARTIFACT+=$(tester_suite_BIN)-strip
 
 #------------------------------------

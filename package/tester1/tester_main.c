@@ -36,7 +36,7 @@ static int tester_test_run(const tester_section_entry_t *tester_entrance, int le
 			, name);
 	gettimeofday(&ts0, NULL);
 
-	if (tester_entrance->run) r = (*tester_entrance->run)((void*)(unsigned long)level, argc, argv);
+	if (tester_entrance->run) r = (*tester_entrance->run)((void*)tester_entrance, argc, argv);
 
 	gettimeofday(&ts, NULL);
 	ALOE_TIMESEC_SUB(ts.tv_sec, ts.tv_usec, ts0.tv_sec, ts0.tv_usec,
@@ -61,7 +61,7 @@ int main(int argc, const char **argv) {
 	for (addr = (unsigned long)__start_tester_section;
 			addr < (unsigned long)__stop_tester_section;
 			addr += TESTER_SECTION_ALIGN) {
-		const tester_section_entry_t *tester_entrance = (tester_section_entry_t*)addr;
+		const tester_section_entry_t *tester_entrance = *(tester_section_entry_t**)addr;
 		int err;
 		if ((err = tester_test_run(tester_entrance, 1, argc, argv)) != 0) {
 			err_ret = err;
