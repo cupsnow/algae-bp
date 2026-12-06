@@ -70,9 +70,9 @@ int triangle_init(void)
     return error != GL_NO_ERROR;
 }
 
-void triangle_draw(unsigned frame)
+void triangle_draw(float seconds)
 {
-    float angle = frame * 0.065f;
+    float angle = seconds * 1.3f;
     float c = cosf(angle), s = sinf(angle);
     const GLfloat matrix[] = {c, s, -s, c};
     glUniformMatrix2fv(rotation, 1, GL_FALSE, matrix);

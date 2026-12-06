@@ -240,17 +240,45 @@ host NFS setup, see [tester_gl2](../package/tester_gl2/README.md).
 The test Makefile selects the staged Mesa tree and target dependencies using
 the same `APP_PLATFORM` value.
 
-## BeaglePlay hardware follow-up
+## BeaglePlay PowerVR Vulkan
 
 BeaglePlay has an AXE-1-16M PowerVR Rogue GPU. Upstream Mesa's `imagination`
 Vulkan driver supports this family in active development; check the actual GPU
 BVNC, kernel powervr DRM support, firmware and permissions. Current Mesa docs
 require `PVR_I_WANT_A_BROKEN_VULKAN_DRIVER=1` for nonconformant GPUs, including
-AXE-1-16M. OpenGL can use Zink over that Vulkan driver. That profile also needs
-native Mesa shader compiler/precomp tools and additional dependencies; it is
-not enabled by this software script. Rusticl's llvmpipe device provides CPU
-OpenCL and does not establish OpenCL acceleration on PowerVR. Hardware support
-should be validated independently before adding a GPU profile.
+AXE-1-16M. If the software stack is already built, run
+`./builder/build_mesa3d_bp.sh mesa-host` to install the native `pco_clc`
+shader compiler, then run the script with `mesa-target`. For a fresh build,
+use `all` to build the stack and test tools. The BeaglePlay
+build stages the PowerVR ICD alongside lavapipe and includes Zink for OpenGL
+and GLES over Vulkan. The software profile uses llvmpipe.
+
+After installing the staged `usr/` tree on the board, load the kernel
+`powervr` driver with the matching GPU firmware and ensure your user can open
+its DRM render node. In a fresh shell, select the PowerVR ICD explicitly so
+lavapipe cannot mask a failed GPU probe:
+
+```sh
+PVR_I_WANT_A_BROKEN_VULKAN_DRIVER=1 \
+  VK_DRIVER_FILES=/usr/share/vulkan/icd.d/powervr_mesa_icd.aarch64.json \
+  vulkaninfo --summary
+```
+
+Check for a PowerVR device in the output. Source `mesa-software-env.sh` when
+you want to select the CPU drivers.
+
+To try Zink with the GLES triangle on BeaglePlay, run these commands from the
+NFS-mounted `package/tester_gl2` directory:
+
+```sh
+_pri_mesa3d_preset=bp . ./setenv-bp.sh
+unset LIBGL_ALWAYS_SOFTWARE GALLIUM_DRIVER
+EGL_LOG_LEVEL=debug MESA_LOADER_DRIVER_OVERRIDE=zink \
+  PVR_I_WANT_A_BROKEN_VULKAN_DRIVER=1 ./out/test_triangle
+```
+
+Check the renderer line for Zink and PowerVR. If it says llvmpipe, GLES
+fell back to CPU rendering. The sample presents through `/dev/fb0`.
 
 References:
 

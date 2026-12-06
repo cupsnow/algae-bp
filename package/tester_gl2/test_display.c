@@ -18,7 +18,11 @@
 static volatile sig_atomic_t stopped;
 #ifdef TRIANGLE
 int triangle_init(void);
-void triangle_draw(unsigned frame);
+void triangle_draw(float seconds);
+static double elapsed_seconds(struct timespec start, struct timespec now)
+{
+    return (double)(now.tv_sec-start.tv_sec)+(now.tv_nsec-start.tv_nsec)/1e9;
+}
 #endif
 static void stop(int sig) { (void)sig; stopped = 1; }
 static uint32_t channel(unsigned value, struct fb_bitfield field)
@@ -31,6 +35,8 @@ int main(int argc, char **argv)
 {
     int result=1, fd=-1, tty=-1, oldmode=-1;
     unsigned char *fb=MAP_FAILED, *saved=NULL;
+    unsigned char *scanline=NULL;
+    unsigned *source_x=NULL;
     struct fb_fix_screeninfo f;
     struct fb_var_screeninfo v;
     EGLDisplay d=EGL_NO_DISPLAY;
@@ -56,6 +62,11 @@ int main(int argc, char **argv)
     if (fb == MAP_FAILED) { perror("mmap framebuffer"); goto out; }
     saved=malloc(f.smem_len);
     if (!saved) { perror("malloc"); goto out; }
+    size_t row_bytes=(size_t)v.xres*bytes;
+    scanline=malloc(row_bytes);
+    source_x=calloc(v.xres,sizeof *source_x);
+    if (!scanline || !source_x) { perror("framebuffer scanline allocation"); goto out; }
+    for (unsigned x=0;x<v.xres;x++) source_x[x]=(uint64_t)x*320/v.xres;
     memcpy(saved,fb,f.smem_len);
     /* Suppress framebuffer console drawing while the sample owns the screen. */
     tty=open("/dev/tty0",O_RDWR);
@@ -84,8 +95,14 @@ int main(int argc, char **argv)
     if (triangle_init()) goto out;
     puts("Showing GLES triangle (Ctrl-C to stop).");
     fflush(stdout);
-    for (unsigned frame=0;frame<200 && !stopped;frame++) {
-    triangle_draw(frame);
+    struct timespec start;
+    clock_gettime(CLOCK_MONOTONIC,&start);
+    while (!stopped) {
+    struct timespec frame_start;
+    clock_gettime(CLOCK_MONOTONIC,&frame_start);
+    double elapsed=elapsed_seconds(start,frame_start);
+    if (elapsed >= 10.0) break;
+    triangle_draw((float)elapsed);
 #else
     glEnable(GL_SCISSOR_TEST);
     for (unsigned i=0;i<8;i++) {
@@ -99,16 +116,29 @@ int main(int argc, char **argv)
     GLenum error=glGetError();
     if (error != GL_NO_ERROR) { fprintf(stderr,"GL error 0x%x\n",error); goto out; }
     /* Scale and vertically flip GL's bottom-up pixels into the visible fb area. */
-    for (unsigned y=0;y<v.yres;y++) for (unsigned x=0;x<v.xres;x++) {
-        unsigned sx=(uint64_t)x*320/v.xres, sy=239-(uint64_t)y*240/v.yres;
-        const unsigned char *p=&pixels[(sy*320+sx)*4];
-        uint32_t pixel=channel(p[0],v.red)|channel(p[1],v.green)|channel(p[2],v.blue)|channel(p[3],v.transp);
-        size_t offset=(size_t)(y+v.yoffset)*f.line_length+(size_t)(x+v.xoffset)*bytes;
-        memcpy(fb+offset,&pixel,bytes);
+    unsigned previous_y=240;
+    for (unsigned y=0;y<v.yres;y++) {
+        unsigned sy=239-(uint64_t)y*240/v.yres;
+        if (sy != previous_y) {
+            for (unsigned x=0;x<v.xres;x++) {
+                const unsigned char *p=&pixels[(sy*320+source_x[x])*4];
+                uint32_t pixel=channel(p[0],v.red)|channel(p[1],v.green)|channel(p[2],v.blue)|channel(p[3],v.transp);
+                memcpy(scanline+(size_t)x*bytes,&pixel,bytes);
+            }
+            previous_y=sy;
+        }
+        size_t offset=(size_t)(y+v.yoffset)*f.line_length+(size_t)v.xoffset*bytes;
+        memcpy(fb+offset,scanline,row_bytes);
     }
 #ifdef TRIANGLE
-    struct timespec delay={0,50000000};
-    nanosleep(&delay,NULL);
+    /* Include rendering and presentation in the frame interval. */
+    struct timespec deadline=frame_start;
+    deadline.tv_nsec+=16666667;
+    if (deadline.tv_nsec >= 1000000000L) {
+        deadline.tv_sec++;
+        deadline.tv_nsec-=1000000000L;
+    }
+    if (!stopped) clock_nanosleep(CLOCK_MONOTONIC,TIMER_ABSTIME,&deadline,NULL);
     }
 #else
     puts("Showing GLES color bars for 10 seconds (Ctrl-C to stop); restoring framebuffer afterward.");
@@ -129,6 +159,8 @@ out:
     if (saved) memcpy(fb,saved,f.smem_len);
     if (tty >= 0) { if (oldmode >= 0) ioctl(tty,KDSETMODE,oldmode); close(tty); }
     free(saved);
+    free(scanline);
+    free(source_x);
     if (fb != MAP_FAILED) munmap(fb,f.smem_len);
     if (fd >= 0) close(fd);
     return result;

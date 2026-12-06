@@ -6,7 +6,7 @@ Target
 
 Beagleboard Play / Beagleplay / bp: [bp-devlog.md](docs/bp-devlog.md)
 
-QEMU aarch64 / qemuarm64
+QEMU aarch64 / qemuarm64: [qemuarm64-devlog.md](docs/qemuarm64-devlog.md)
 
 Arduino Nano 33 BLE rev2: [nano33ble-devlog.md](docs/nano33ble-devlog.md)
 
