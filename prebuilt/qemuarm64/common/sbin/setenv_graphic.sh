@@ -78,37 +78,107 @@ esac;
 
 _pri_nfsdw="$(get_nfsroot)/dw"
 _pri_nfsalgaews="$(get_nfsroot)/02_dev/algae-ws"
+_pri_mesa3dws=${_pri_nfsalgaews}/build/mesa3d-stack-qemuarm64
+
 _pri_sysroot=${_pri_nfsalgaews}/build/sysroot-qemuarm64
+_pri_sysroot_py=${_pri_nfsalgaews}/algae-bp/destdir-cpython
+_pri_sysroot_mesa3d="${_pri_mesa3dws}/root"
 
 envbase() {
   [ ! -d "$BUILD_SYSROOT" ] || { echo "Already defined BUILD_SYSROOT=$BUILD_SYSROOT"; return 0; }
+
   BUILD_SYSROOT=${_pri_sysroot}
   [ -d "$BUILD_SYSROOT" ] || { echo "$BUILD_SYSROOT not mount"; return 1; }
 
   LD_LIBRARY_PATH=${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}${BUILD_SYSROOT}/usr/lib64:${BUILD_SYSROOT}/usr/lib
   LD_LIBRARY_PATH=${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}${BUILD_SYSROOT}/lib64:${BUILD_SYSROOT}/lib
   LD_LIBRARY_PATH=${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}${BUILD_SYSROOT}/lib/systemd
-  LD_LIBRARY_PATH=${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}${_pri_nfsalgaews}/algae-bp/destdir-cpython/usr/lib
+
+  if [ -n "${_pri_sysroot_py}" ]; then
+    LD_LIBRARY_PATH=${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}${_pri_sysroot_py}/usr/lib
+  fi
+
+  if [ -n "${_pri_sysroot_mesa3d}" ]; then
+    LD_LIBRARY_PATH=${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}${_pri_sysroot_mesa3d}/usr/lib
+    export GBM_BACKENDS_PATH=${_pri_sysroot_mesa3d}/usr/lib/gbm
+  fi
+
   export LD_LIBRARY_PATH
 
   PATH=${PATH:+$PATH:}${BUILD_SYSROOT}/usr/bin:${BUILD_SYSROOT}/sbin:${BUILD_SYSROOT}/bin
-  PATH=${PATH:+$PATH:}${_pri_nfsalgaews}/algae-bp/destdir-cpython/usr/bin
+  if [ -n "${_pri_sysroot_py}" ]; then
+    PATH=${PATH:+$PATH:}${_pri_sysroot_py}/usr/bin
+  fi
+
+  if [ -n "${_pri_sysroot_mesa3d}" ]; then
+    PATH=${PATH:+$PATH:}${_pri_sysroot_mesa3d}/usr/bin
+  fi
+
   export PATH
   export BUILD_SYSROOT
   echo "BUILD_SYSROOT=$BUILD_SYSROOT"
 }
 
+mesa3denv() {
+  [ -d "${_pri_sysroot_mesa3d}" ] || { echo "miss ${_pri_sysroot_mesa3d}"; return 1; }
+
+  unset LIBGL_ALWAYS_SOFTWARE
+  unset GALLIUM_DRIVER
+
+  unset MESA_LOADER_DRIVER_OVERRIDE
+  unset PVR_I_WANT_A_BROKEN_VULKAN_DRIVER
+
+  unset EGL_LOG_LEVEL VK_LOADER_DEBUG
+  # export EGL_LOG_LEVEL=debug
+  # export VK_LOADER_DEBUG=warn,error
+
+  if [ "${_pri_mesa3d_preset}" = "bp" ]; then
+    export RUSTICL_ENABLE=llvmpipe
+    export EGL_PLATFORM=surfaceless
+    export MESA_LOADER_DRIVER_OVERRIDE=zink
+    export PVR_I_WANT_A_BROKEN_VULKAN_DRIVER=1
+    sed "s|/usr/lib/|${_pri_sysroot_mesa3d}/usr/lib/|g" \
+        "${_pri_sysroot_mesa3d}/usr/share/vulkan/icd.d/powervr_mesa_icd.aarch64.json" \
+        > "/tmp/powervr_mesa_icd.aarch64.json" \
+      || return 1
+    export VK_DRIVER_FILES="/tmp/powervr_mesa_icd.aarch64.json"
+    export GBM_BACKENDS_PATH=${_pri_sysroot_mesa3d}/usr/lib/gbm
+  else # elif [ "${_pri_mesa3d_preset}" = "sw" ]; then
+    export LIBGL_ALWAYS_SOFTWARE=true
+    export GALLIUM_DRIVER=llvmpipe
+    export RUSTICL_ENABLE=llvmpipe
+    export EGL_PLATFORM=surfaceless
+    sed "s|/usr/lib/|${_pri_sysroot_mesa3d}/usr/lib/|g" \
+        "${_pri_sysroot_mesa3d}/usr/share/vulkan/icd.d/lvp_icd.aarch64.json" \
+        > "/tmp/lvp_icd.aarch64.json" \
+      || return 1
+    export VK_DRIVER_FILES="/tmp/lvp_icd.aarch64.json"
+    export GBM_BACKENDS_PATH=${_pri_sysroot_mesa3d}/usr/lib/gbm
+  fi
+  cat <<EOINFO
+mesa3d ${_pri_mesa3d_preset}
+LIBGL_ALWAYS_SOFTWARE=${LIBGL_ALWAYS_SOFTWARE}
+GALLIUM_DRIVER=${GALLIUM_DRIVER}
+RUSTICL_ENABLE=${RUSTICL_ENABLE}
+EGL_PLATFORM=${EGL_PLATFORM}
+MESA_LOADER_DRIVER_OVERRIDE=${MESA_LOADER_DRIVER_OVERRIDE}
+PVR_I_WANT_A_BROKEN_VULKAN_DRIVER=${PVR_I_WANT_A_BROKEN_VULKAN_DRIVER}
+VK_DRIVER_FILES=${VK_DRIVER_FILES}
+GBM_BACKENDS_PATH=${GBM_BACKENDS_PATH}
+EOINFO
+}
+
 pyvenv() {
   ! type -P deactivate || { echo "Already found deactivate"; return 0; }
+
   VENVDIR=${_pri_nfsdw}/bpenv/venv
-  if [ ! -e "$VENVDIR/bin/activate" ]; then
-    echo "$VENVDIR/bin/activate not ready"
-    return 0
-  fi
+  [ -e "$VENVDIR/bin/activate" ] || { echo "$VENVDIR/bin/activate not ready"; return 1; }
+
   . $VENVDIR/bin/activate
   echo "python venv ready ($VENVDIR)"
 }
 
-envbase || exit
-pyvenv || exit
+envbase || { return 1; }
+pyvenv || { return 1; }
+mesa3denv || { return 1; }
 

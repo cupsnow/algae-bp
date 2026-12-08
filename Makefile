@@ -3088,229 +3088,6 @@ glib:
 	$(glib_NINJA) -C $(glib_BUILDDIR)
 
 #------------------------------------
-#
-# include builder/llvm.mk
-# include builder/llvm2.mk
-# include builder/llvm3.mk
-# include builder/llvm4.mk
-
-#------------------------------------
-#
-libclc_DEP=llvm_host
-libclc_DIR=$(llvmproj_DIR)/libclc
-libclc_BUILDDIR=$(BUILDDIR2)/libclc-$(APP_BUILD)
-
-libclc_LIBCLC_TARGETS_TO_BUILD_PREPARE+="spirv-mesa3d;spirv64-mesa3d"
-libclc_LIBCLC_TARGETS_TO_BUILD=$(subst $(SPACE),;,$(libclc_LIBCLC_TARGETS_TO_BUILD_PREPARE))
-
-libclc_CMAKEARGS+=
-
-libclc_MAKE=$(MAKE) -C $(libclc_BUILDDIR)
-
-GENDIR+=$(libclc_BUILDDIR)
-
-libclc_defconfig $(libclc_BUILDDIR)/Makefile: | $(libclc_BUILDDIR)
-libclc_defconfig $(libclc_BUILDDIR)/Makefile: | $(libclc_cross_cmake_$(APP_BUILD))
-	. $(PYVENVDIR)/bin/activate \
-	    && cmake -B $(libclc_BUILDDIR) -S $(libclc_DIR) \
-	        $(libclc_cross_cmake_$(APP_PLATFORM):%=-DCMAKE_TOOLCHAIN_FILE="%") \
-	        $(libclc_CMAKEARGS) \
-	        $(libclc_LIBCLC_TARGETS_TO_BUILD:%=-DLIBCLC_TARGETS_TO_BUILD="%")
-
-libclc_install: DESTDIR=$(BUILD_SYSROOT)
-libclc_install: PREFIX=/
-libclc_install:
-	$(MAKE) libclc
-	. $(PYVENVDIR)/bin/activate \
-	    && cd $(libclc_BUILDDIR) \
-	    && DESTDIR=$(DESTDIR) cmake --install . --prefix=$(PREFIX)
-# ifneq ($(strip $(filter 0,$(BUILD_PKGCFG_USAGE))),)
-# 	$(call CMD_RM_FIND,.pc,$(DESTDIR)/lib/pkgconfig,libclc)
-# endif
-	$(call CMD_RM_EMPTYDIR,$(DESTDIR)/lib/pkgconfig)
-
-$(eval $(call DEF_DESTDEP,libclc))
-
-libclc: | $(libclc_BUILDDIR)/Makefile
-	$(libclc_MAKE) $(PARALLEL_BUILD)
-
-#------------------------------------
-#
-glslang_DIR=$(PKGDIR2)/glslang
-glslang_BUILDDIR=$(BUILDDIR2)/glslang-$(APP_BUILD)
-glslang_MAKE=$(MAKE) -C $(glslang_BUILDDIR)
-
-glslang_cross_cmake_aarch64=$(BUILDDIR)/cross-aarch64.cmake
-
-glslang_defconfig $(glslang_BUILDDIR)/Makefile: | $(glslang_cross_cmake_$(APP_BUILD))
-	$(MKDIR) $(glslang_BUILDDIR)
-	cd $(glslang_BUILDDIR) \
-	  && cmake \
-	      $(glslang_cross_cmake_$(APP_BUILD):%=-DCMAKE_TOOLCHAIN_FILE=%) \
-		  -DCMAKE_INSTALL_PREFIX:PATH=$(BUILD_SYSROOT) \
-		  $(glslang_DIR)
-
-glslang_install: DESTDIR=$(BUILD_SYSROOT)
-glslang_install: | $(glslang_cross_cmake_$(APP_BUILD))
-	$(MKDIR) $(glslang_BUILDDIR)
-	cd $(glslang_BUILDDIR) \
-	  && cmake \
-	      $(glslang_cross_cmake_$(APP_BUILD):%=-DCMAKE_TOOLCHAIN_FILE=%) \
-		  -DCMAKE_INSTALL_PREFIX:PATH=$(DESTDIR) \
-		  $(glslang_DIR)
-	$(glslang_MAKE) DESTDIR= install
-ifneq ($(strip $(filter 0,$(BUILD_PKGCFG_USAGE))),)
-	$(call CMD_RM_FIND,.pc,$(DESTDIR)/lib/pkgconfig,json-c)
-endif
-	$(call CMD_RM_EMPTYDIR,$(DESTDIR)/lib/pkgconfig)
-
-$(eval $(call DEF_DESTDEP,glslang))
-
-glslang: | $(glslang_BUILDDIR)/Makefile
-	$(glslang_MAKE)
-
-#------------------------------------
-#
-spirvheaders_DIR=$(PKGDIR2)/spirv_headers
-spirvheaders_BUILDDIR?=$(BUILDDIR2)/spirv_headers-$(APP_BUILD)
-spirvheaders_cross_cmake_aarch64=$(BUILDDIR)/cross-aarch64.cmake
-
-spirvheaders_CMAKEARGS+=
-
-spirvheaders_MAKE=$(MAKE) $(CMAKE_MAKE_VERBOSE) -C $(spirvheaders_BUILDDIR)
-
-GENDIR+=$(spirvheaders_BUILDDIR)
-spirvheaders_defconfig $(spirvheaders_BUILDDIR)/Makefile: | $(spirvheaders_BUILDDIR)
-spirvheaders_defconfig $(spirvheaders_BUILDDIR)/Makefile: | $(spirvheaders_cross_cmake_$(APP_BUILD))
-	. $(PYVENVDIR)/bin/activate \
-	    && $(BUILD_PKGCFG_ENV) cmake -B $(spirvheaders_BUILDDIR) -S $(spirvheaders_DIR) \
-	        -DCMAKE_BUILD_TYPE=Release \
-	        $(spirvheaders_cross_cmake_$(APP_BUILD):%=-DCMAKE_TOOLCHAIN_FILE="%") \
-	        $(spirvheaders_CMAKEARGS_$(APP_PLATFORM)) $(spirvheaders_CMAKEARGS)
-
-spirvheaders_install: DESTDIR=$(BUILD_SYSROOT)/usr
-spirvheaders_install: PREFIX=/
-spirvheaders_install:
-	$(MAKE) spirvheaders
-	. $(PYVENVDIR)/bin/activate \
-	    && cd $(spirvheaders_BUILDDIR) \
-	    && DESTDIR=$(DESTDIR) cmake --install . --prefix=$(PREFIX)
-# ifneq ($(strip $(filter 0,$(BUILD_PKGCFG_USAGE))),)
-# 	$(call CMD_RM_FIND,.pc,$(DESTDIR)/lib/pkgconfig,spirvheaders)
-# endif
-	$(call CMD_RM_EMPTYDIR,$(DESTDIR)/lib/pkgconfig)
-
-$(eval $(call DEF_DESTDEP,spirvheaders))
-
-spirvheaders: | $(spirvheaders_BUILDDIR)/Makefile
-	$(spirvheaders_MAKE) $(PARALLEL_BUILD)
-
-spirvheaders_host_destpkg_install: DESTDIR=$(LLVM_TOOLCHAIN_PATH)
-spirvheaders_host_destpkg_install:
-	$(MAKE) APP_PLATFORM=$(APP_PLATFORM) DESTDIR=$(DESTDIR) $(@:spirvheaders_host_%=spirvheaders_%)
-
-spirvheaders_host_install: DESTDIR=$(LLVM_TOOLCHAIN_PATH)
-spirvheaders_host_install:
-	$(MAKE) APP_PLATFORM=$(APP_PLATFORM) DESTDIR=$(DESTDIR) $(@:spirvheaders_host_%=spirvheaders_%)
-
-spirvheaders_host_%: APP_PLATFORM=ub20
-spirvheaders_host_%:
-	$(MAKE) APP_PLATFORM=$(APP_PLATFORM) $(@:spirvheaders_host_%=spirvheaders_%)
-
-spirvheaders_host: APP_PLATFORM=ub20
-spirvheaders_host:
-	$(MAKE) APP_PLATFORM=$(APP_PLATFORM) llvm
-
-#------------------------------------
-#
-spirvllvmtranslator_DEP+=spirvheaders
-spirvllvmtranslator_DIR=$(PKGDIR2)/spirv_llvm_translator
-spirvllvmtranslator_BUILDDIR?=$(BUILDDIR2)/spirv_llvm_translator-$(APP_BUILD)
-spirvllvmtranslator_cross_cmake_aarch64=$(BUILDDIR)/cross-aarch64.cmake
-
-spirvllvmtranslator_CMAKEARGS+= \
-  -DLLVM_BUILD_TOOLS=ON \
-  -DLLVM_SPIRV_INCLUDE_TESTS=OFF
-
-spirvllvmtranslator_CMAKEARGS+= \
-  -DLLVM_SPIRV_BUILD_EXTERNAL=YES \
-  -DLLVM_EXTERNAL_SPIRV_HEADERS_SOURCE_DIR=$(LLVM_TOOLCHAIN_PATH)
-
-spirvllvmtranslator_CMAKEARGS+= \
-  -DCMAKE_INSTALL_PREFIX:PATH=$(BUILD_SYSROOT)
-
-spirvllvmtranslator_CMAKEARGS_ub20+= \
-  -DLLVM_DIR=$(LLVM_TOOLCHAIN_PATH)/lib/cmake/llvm
-
-spirvllvmtranslator_CMAKEARGS_bp+= \
-  -DLLVM_DIR=$(BUILD_SYSROOT)/lib/cmake/llvm
-
-spirvllvmtranslator_MAKE=$(MAKE) $(CMAKE_MAKE_VERBOSE) -C $(spirvllvmtranslator_BUILDDIR)
-
-GENDIR+=$(spirvllvmtranslator_BUILDDIR)
-spirvllvmtranslator_defconfig $(spirvllvmtranslator_BUILDDIR)/Makefile: | $(spirvllvmtranslator_BUILDDIR)
-spirvllvmtranslator_defconfig $(spirvllvmtranslator_BUILDDIR)/Makefile: | $(spirvllvmtranslator_cross_cmake_$(APP_BUILD))
-	. $(PYVENVDIR)/bin/activate \
-	    && $(BUILD_PKGCFG_ENV) cmake -B $(spirvllvmtranslator_BUILDDIR) -S $(spirvllvmtranslator_DIR) \
-	        -DCMAKE_BUILD_TYPE=Release \
-	        $(spirvllvmtranslator_cross_cmake_$(APP_BUILD):%=-DCMAKE_TOOLCHAIN_FILE="%") \
-	        $(spirvllvmtranslator_CMAKEARGS_$(APP_PLATFORM)) $(spirvllvmtranslator_CMAKEARGS)
-
-spirvllvmtranslator_install:
-	$(MAKE) spirvllvmtranslator
-	. $(PYVENVDIR)/bin/activate \
-	    && cd $(spirvllvmtranslator_BUILDDIR) \
-	    && cmake --install .
-# ifneq ($(strip $(filter 0,$(BUILD_PKGCFG_USAGE))),)
-# 	$(call CMD_RM_FIND,.pc,$(DESTDIR)/lib/pkgconfig,spirvllvmtranslator)
-# endif
-	$(call CMD_RM_EMPTYDIR,$(DESTDIR)/lib/pkgconfig)
-
-$(eval $(call DEF_DESTDEP,spirvllvmtranslator))
-
-spirvllvmtranslator: | $(spirvllvmtranslator_BUILDDIR)/Makefile
-	$(spirvllvmtranslator_MAKE) $(PARALLEL_BUILD)
-
-#------------------------------------
-#
-spirvtools_DEP+=spirvheaders
-spirvtools_DIR=$(PKGDIR2)/spirv_tools
-spirvtools_BUILDDIR?=$(BUILDDIR2)/spirv_tools-$(APP_BUILD)
-spirvtools_cross_cmake_aarch64=$(BUILDDIR)/cross-aarch64.cmake
-
-spirvtools_CMAKEARGS+= \
-  -DSPIRV-Headers_SOURCE_DIR=$(LLVM_TOOLCHAIN_PATH)
-
-spirvtools_CMAKEARGS+= \
-  -DCMAKE_INSTALL_PREFIX:PATH=$(BUILD_SYSROOT)
-
-spirvtools_MAKE=$(MAKE) $(CMAKE_MAKE_VERBOSE) -C $(spirvtools_BUILDDIR)
-
-GENDIR+=$(spirvtools_BUILDDIR)
-spirvtools_defconfig $(spirvtools_BUILDDIR)/Makefile: | $(spirvtools_BUILDDIR)
-spirvtools_defconfig $(spirvtools_BUILDDIR)/Makefile: | $(spirvtools_cross_cmake_$(APP_BUILD))
-	. $(PYVENVDIR)/bin/activate \
-	    && $(BUILD_PKGCFG_ENV) cmake -B $(spirvtools_BUILDDIR) -S $(spirvtools_DIR) \
-	        -DCMAKE_BUILD_TYPE=Release \
-	        $(spirvtools_cross_cmake_$(APP_BUILD):%=-DCMAKE_TOOLCHAIN_FILE="%") \
-	        $(spirvtools_CMAKEARGS_$(APP_PLATFORM)) $(spirvtools_CMAKEARGS)
-
-spirvtools_install:
-	$(MAKE) spirvtools
-	. $(PYVENVDIR)/bin/activate \
-	    && cd $(spirvtools_BUILDDIR) \
-	    && cmake --install .
-# ifneq ($(strip $(filter 0,$(BUILD_PKGCFG_USAGE))),)
-# 	$(call CMD_RM_FIND,.pc,$(DESTDIR)/lib/pkgconfig,spirvtools)
-# endif
-	$(call CMD_RM_EMPTYDIR,$(DESTDIR)/lib/pkgconfig)
-
-$(eval $(call DEF_DESTDEP,spirvtools))
-
-spirvtools: | $(spirvtools_BUILDDIR)/Makefile
-	$(spirvtools_MAKE) $(PARALLEL_BUILD)
-
-#------------------------------------
 # # Install Rust
 # curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 # source $HOME/.cargo/env
@@ -3321,10 +3098,6 @@ spirvtools: | $(spirvtools_BUILDDIR)/Makefile
 # # Install bindgen
 # cargo install bindgen-cli
 #
-# include builder/mesa3d.mk
-# include builder/mesa3d2.mk
-# include builder/mesa3d3.mk
-# include builder/mesa3d4.mk
 
 #------------------------------------
 #
@@ -3781,6 +3554,57 @@ cpython_%: | $(cpython_BUILDDIR)/Makefile
 cpython_host_install: DESTDIR=$(cpython_host_PATH)
 cpython_host_install $(cpython_host_python):
 	$(MAKE) APP_PLATFORM=ub20 DESTDIR=$(DESTDIR) cpython_destpkg_install
+
+#------------------------------------
+#
+# /home/joelai/02_dev/algae-ws/build/mesa3d-stack-bp/root
+# /home/joelai/02_dev/algae-ws/build/mesa3d-stack-qemuarm64/root
+mesa3d_SYSROOT?=$(BUILDDIR2)/mesa3d-stack-$(APP_PLATFORM)/root
+
+kmscube_DEP=libdrm
+kmscube_DIR=$(PKGDIR2)/kmscube
+kmscube_BUILDDIR?=$(BUILDDIR2)/kmscube-$(APP_PLATFORM)
+kmscube_MESON=. $(PYVENVDIR)/bin/activate && $(kmscube_PKGCFG_ENV) meson
+# Relocate each .pc independently: Mesa and libdrm have different staging roots.
+kmscube_PKGCFG_ENV=PKG_CONFIG_PATH= PKG_CONFIG_SYSROOT_DIR=/ \
+    PKG_CONFIG_LIBDIR="$(call ENVPATH,$(mesa3d_SYSROOT)/usr/lib/pkgconfig $(mesa3d_SYSROOT)/lib/pkgconfig $(BUILD_PKGCFG_LIBDIR))"
+kmscube_CROSSFILE_bp=$(kmscube_BUILDDIR)/cross.ini
+kmscube_CROSSFILE_qemuarm64=$(kmscube_BUILDDIR)/cross.ini
+# This checkout defines the tentative global `gl` in two translation units.
+# Retain its pre-GCC-10 common-symbol behavior without modifying upstream sources.
+kmscube_MESONARGS?=-Dgstreamer=disabled -Dc_args=-fcommon
+
+GENDIR+=$(kmscube_BUILDDIR)
+
+$(kmscube_BUILDDIR)/cross.ini: Makefile | $(kmscube_BUILDDIR)
+	printf '%s\n' \
+	    '[binaries]' \
+	    "c = '$(CC)'" \
+	    "ar = '$(CROSS_COMPILE)ar'" \
+	    "strip = '$(CROSS_COMPILE)strip'" \
+	    "pkg-config = ['pkg-config', '--define-prefix']" \
+	    '[host_machine]' \
+	    "system = 'linux'" "cpu_family = 'aarch64'" "cpu = 'armv8a'" "endian = 'little'" \
+	    '[properties]' 'needs_exe_wrapper = true' \
+	    '[built-in options]' \
+	    "c_link_args = ['-Wl,-rpath-link=$(mesa3d_SYSROOT)/usr/lib', '-Wl,-rpath-link=$(BUILD_SYSROOT)/lib', '-Wl,-rpath-link=$(BUILD_SYSROOT)/usr/lib']" \
+	    > $@
+
+.PHONY: kmscube kmscube_defconfig kmscube_install
+kmscube_defconfig $(kmscube_BUILDDIR)/build.ninja: | $(kmscube_BUILDDIR) $(PYVENVDIR) $(kmscube_CROSSFILE_$(APP_PLATFORM))
+	$(kmscube_MESON) setup $(if $(wildcard $(kmscube_BUILDDIR)/build.ninja),--reconfigure) \
+	    $(kmscube_CROSSFILE_$(APP_PLATFORM):%=--cross-file=%) \
+	    --prefix=/usr --libdir=lib --buildtype=release \
+	    $(kmscube_MESONARGS) $(kmscube_BUILDDIR) $(kmscube_DIR)
+
+kmscube: | $(kmscube_BUILDDIR)/build.ninja
+	$(kmscube_MESON) compile $(MESON_VERBOSE) -C $(kmscube_BUILDDIR)
+
+kmscube_install: DESTDIR=$(BUILD_SYSROOT)
+kmscube_install: kmscube
+	$(kmscube_MESON) install --no-rebuild --destdir=$(DESTDIR) -C $(kmscube_BUILDDIR)
+
+$(eval $(call DEF_DESTDEP,kmscube))
 
 #------------------------------------
 #
@@ -4493,7 +4317,7 @@ ifneq ($(strip $(filter systemd,$(APP_ATTR))),)
 dist_rootfs_phase1_pkg+=systemd
 endif
 
-# dist_rootfs_phase1_pkg+=libdrm mesa3d mosquitto openocd openssh
+# dist_rootfs_phase1_pkg+=libdrm mosquitto openocd openssh
 
 # dist_rootfs_phase1_pkg+=glib
 
