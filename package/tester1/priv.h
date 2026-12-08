@@ -46,6 +46,10 @@ extern "C" {
 	log_d("argv[%d/%d]: %s\n", i + 1, (_argc), (_argv)[i]); \
 }
 
+#define dump_argv2(_argc, _argv, ...) for (int i = 0; i < (_argc); i++) { \
+	log_d(__VA_ARGS__ "argv[%d/%d]: %s\n", i + 1, (_argc), (_argv)[i]); \
+}
+
 typedef struct evconn_rec {
 	int fd;
 	void *ev_ctx, *ev;

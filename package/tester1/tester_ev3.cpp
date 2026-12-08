@@ -10,6 +10,7 @@
 #include <unistd.h>
 #include <getopt.h>
 #include <ifaddrs.h>
+#include <ctype.h>
 #include <sys/types.h>
 #include <sys/socket.h>
 #include <sys/un.h>
@@ -283,7 +284,6 @@ finally:
 	return (void*)(unsigned long)r;
 }
 
-static const char opt_short[] = "hv";
 enum {
 	opt_key_reflags = 0x201,
 	opt_key_ctrlpath,
@@ -291,7 +291,30 @@ enum {
 	opt_key_max
 };
 
+// staring with '+' to parse sub command, instead of permute non-options
+static const char opt_short[] = "+hv";
+
 static struct option opt_long[] = {
+	{"help", no_argument, NULL, 'h'},
+	{"verbose", no_argument, NULL, 'v'},
+	{"ctrlpath", required_argument, NULL, opt_key_ctrlpath},
+	{"ctrlport", required_argument, NULL, opt_key_ctrlport},
+	{0},
+};
+
+static const char svr_opt_short[] = "hv";
+
+static struct option svr_opt_long[] = {
+	{"help", no_argument, NULL, 'h'},
+	{"verbose", no_argument, NULL, 'v'},
+	{"ctrlpath", required_argument, NULL, opt_key_ctrlpath},
+	{"ctrlport", required_argument, NULL, opt_key_ctrlport},
+	{0},
+};
+
+static const char cln_opt_short[] = "hv";
+
+static struct option cln_opt_long[] = {
 	{"help", no_argument, NULL, 'h'},
 	{"verbose", no_argument, NULL, 'v'},
 	{"ctrlpath", required_argument, NULL, opt_key_ctrlpath},
@@ -306,7 +329,7 @@ static void help(int argc, const char **argv) {
 
 	fprintf(stdout,
 "COMMAND\n"
-"    %s [OPTIONS] [APPLET]\n"
+"    %s [OPTIONS] [COMMAND] [OPTIONS] [APPLET]\n"
 "\n"
 "OPTIONS\n"
 "    -h, --help          Show help\n"
@@ -318,101 +341,30 @@ static void help(int argc, const char **argv) {
 "\n", ((argc > 0) && argv && argv[0] ? argv[0] : "Program"));
 }
 
-
-static void test2(void) {
-#define METER_MULTI_WIRE_CH 3
-
-	typedef struct  __attribute__((packed)) {
-	    uint16_t durationTime;
-	    uint8_t phaseShift;
-	    uint16_t vrms;
-	    uint32_t avgIrms;
-	    float accEnergy;
-	    float maxActivePower;
-	    float powerFactor;
-	    float maxIrms;
-	    float temperature;
-	    float frequency;
-	    float apparentPower;
-	    float reactivePower;
-	    float apparentEnergy;
-	    float reactiveEnergy;
-	    char parentMeterUID[16+1];
-	    float kWh;
-	    uint16_t SwitchDataTemp;
-	    uint16_t updataTime;
-	    uint16_t userVoltage;
-	    float hourlykWh;
-	    float dailykWh;
-	    float monthlykWh;
-	    uint16_t SwitchDataFinal;
-	    uint8_t overVoltageStatus;
-	    uint8_t overCurrentStatus;
-	    uint32_t StartTime;
-	} ESGThreadDeviceStatusMeter;
-
-	typedef struct  __attribute__((packed)) {
-	    uint16_t durationTime;
-	    uint8_t phaseshift;
-	    uint16_t vrms[METER_MULTI_WIRE_CH];
-	    uint32_t avgIrms[METER_MULTI_WIRE_CH];
-	    float accEnergySum;
-	    float accEnergy[METER_MULTI_WIRE_CH];
-	    float maxActivePower[METER_MULTI_WIRE_CH];
-	    float powerFactor[METER_MULTI_WIRE_CH];
-	    float maxIrms;
-	    float temperature;
-	    uint16_t voltage;
-	    float frequency;
-	    float apparentPower[METER_MULTI_WIRE_CH];
-	    float reactivePower[METER_MULTI_WIRE_CH];
-	    float apparentEnergy[METER_MULTI_WIRE_CH];
-	    float reactiveEnergy[METER_MULTI_WIRE_CH];
-	    float kWh;
-	    uint16_t updataTime;
-	    uint16_t userVoltage;
-	    float hourlykWh;
-	    float dailykWh;
-	    float monthlykWh;
-	    uint32_t avgIrmsSum;
-	    uint32_t StartTime;
-	    uint16_t SwitchDataTemp;
-	    uint16_t SwitchDataFinal;
-	    uint8_t controlMode;
-	    uint16_t pulseDuration;
-	    uint8_t overVoltageStatus[METER_MULTI_WIRE_CH];
-	    uint8_t overCurrentStatus[METER_MULTI_WIRE_CH];
-	} ESGThreadDeviceStatusMeterMultiWire;
-
-#define TEST2_SZ_ENT(_s) \
-	log_d("sizeof " aloe_stringify(_s) ": %d\n", (int)sizeof(_s))
-
-	TEST2_SZ_ENT(ESGThreadDeviceStatusMeter);
-	TEST2_SZ_ENT(ESGThreadDeviceStatusMeterMultiWire);
-
-#undef TEST2_SZ_ENT
-}
-
-int main(int argc, const char **argv) {
-	enum {
-		opt_flag_show_help = (1 << 0),
-	};
-	int ret = -1, opt_op, opt_idx, i, opt_exit = 0;
+static int svr_main(int argc, const char **argv) {
+	union {
+		unsigned u_val;
+		struct {
+			unsigned opt_help: 1;
+		};
+	} opt_exit = {};
+	int ret = -1, opt_op, opt_idx, i;
 	pthread_t tester = {};
 	void *mgmt = NULL;
 
-//	test2();
-//	goto finally;
+//	dump_argv2(argc - optind, argv + optind, "svr ");
 
-	log_d("%s\n", aloe_version(NULL, 0));
-
-//	dump_argv(argc, argv)
-
-	optind = 0;
-	while ((opt_op = getopt_long(argc, (char* const*)argv, opt_short, opt_long,
-			&opt_idx)) != -1) {
+	while ((opt_op = getopt_long(argc, (char* const*)argv,
+			opt_short, opt_long, &opt_idx)) != -1) {
+#if 1
+		{
+			char c[2] = {};
+			c[0] = isprint(opt_op) ? opt_op : '\0';
+			log_d("opt_op: 0x%x(%s)\n", opt_op, c);
+		}
+#endif
 		if (opt_op == 'h') {
-			opt_exit |= opt_flag_show_help;
+			opt_exit.opt_help = 1;
 			continue;
 		}
 		if (opt_op == opt_key_ctrlpath) {
@@ -429,14 +381,12 @@ int main(int argc, const char **argv) {
 		}
 	}
 
-#if 1
-	for (i = optind; i < argc; i++) {
-		log_d("non-option argv[%d]: %s\n", i, argv[i]);
-	}
-#endif
+//	if (optind < argc) {
+//		dump_argv2(argc - optind, argv + optind, "nonoptions ");
+//	}
 
-	if (opt_exit) {
-		if (opt_exit & opt_flag_show_help) help(argc, argv);
+	if (opt_exit.u_val) {
+		if (opt_exit.opt_help) help(argc, argv);
 		goto finally;
 	}
 
@@ -527,9 +477,131 @@ finally:
 	if (bt_global) bt_destroy(bt_global);
 	if (blegatt_global) blegatt_destroy(blegatt_global);
 #endif
+	return ret;
+}
+
+static void cln_help(int argc, const char **argv) {
+	int i;
+
+//	dump_argv(argc, argv)
+
+	fprintf(stdout,
+"CLIENT\n"
+"    %s CLIENT [OPTIONS]\n"
+"\n"
+"OPTIONS\n"
+"    -h, --help          Show help\n"
+"\n", ((argc > 0) && argv && argv[0] ? argv[0] : "Program"));
+}
+
+static int cln_main(int argc, const char **argv) {
+	union {
+		unsigned u_val;
+		struct {
+			unsigned opt_help: 1;
+		};
+	} opt_exit = {};
+	int ret = -1, opt_op, opt_idx, i, opt_subcmd = -1;
+
+//	dump_argv2(argc - optind, argv + optind, "cln ");
+
+	while ((opt_op = getopt_long(argc, (char* const*)argv,
+			cln_opt_short, cln_opt_long, &opt_idx)) != -1) {
+#if 1
+		{
+			char c[2] = {};
+			c[0] = isprint(opt_op) ? opt_op : '\0';
+			log_d("opt_op: 0x%x(%s)\n", opt_op, c);
+		}
+#endif
+		if (opt_op == 'h') {
+			opt_exit.opt_help = 1;
+			continue;
+		}
+		if (opt_op == 'v') {
+			/*if (impl.log_level < aloe_log_level_verb) */impl.log_level++;
+			continue;
+		}
+	}
+
+//	if (optind < argc) {
+//		dump_argv2(argc - optind, argv + optind, "nonoptions ");
+//	}
+
+	if (opt_exit.u_val) {
+		if (opt_exit.opt_help) cln_help(argc, argv);
+		goto finally;
+	}
+	ret = 0;
+finally:
+	return ret;
+}
+
+int main(int argc, const char **argv) {
+	union {
+		unsigned u_val;
+		struct {
+			unsigned opt_help: 1;
+		};
+	} opt_exit = {};
+	int ret = -1, opt_op, opt_idx, i, opt_subcmd = -1;
+
+	log_d("%s\n", aloe_version(NULL, 0));
+
+	optind = 0;
+//	dump_argv2(argc - optind, argv + optind);
+
+	while ((opt_op = getopt_long(argc, (char* const*)argv,
+			opt_short, opt_long, &opt_idx)) != -1) {
+#if 1
+		{
+			char c[2] = {};
+			c[0] = isprint(opt_op) ? opt_op : '\0';
+			log_d("opt_op: 0x%x(%s)\n", opt_op, c);
+		}
+#endif
+		if (opt_op == 'h') {
+			opt_exit.opt_help = 1;
+			continue;
+		}
+		if (opt_op == 'v') {
+			/*if (impl.log_level < aloe_log_level_verb) */impl.log_level++;
+			continue;
+		}
+	}
+
+	if (opt_exit.u_val) {
+		if (opt_exit.opt_help) help(argc, argv);
+		goto finally;
+	}
+
+	if (optind < argc) {
+		const char *subcmd;
+
+//		dump_argv2(argc - optind, argv + optind, "subcmd ");
+
+		opt_subcmd = optind;
+		subcmd = argv[optind];
+		if (strcasecmp(subcmd, "client") == 0
+				|| strcasecmp(subcmd, "cln") == 0) {
+			optind++;
+			ret = cln_main(argc, argv);
+			goto finally;
+		}
+		if (strcasecmp(subcmd, "server") == 0
+				|| strcasecmp(subcmd, "svr") == 0
+				|| strcasecmp(subcmd, "svc") == 0) {
+			optind++;
+			ret = svr_main(argc, argv);
+			goto finally;
+		}
+		log_e("Invalid COMMAND: %s\n", subcmd);
+		goto finally;
+	}
+	ret = svr_main(argc, argv);
+finally:
 	if (impl.ev_ctx) {
 		aloe_evb2_destroy(impl.ev_ctx);
 	}
-
 	return ret;
 }
