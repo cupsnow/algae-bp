@@ -83,6 +83,7 @@ _pri_mesa3dws=${_pri_nfsalgaews}/build/mesa3d-stack-qemuarm64
 _pri_sysroot=${_pri_nfsalgaews}/build/sysroot-qemuarm64
 _pri_sysroot_py=${_pri_nfsalgaews}/algae-bp/destdir-cpython
 _pri_sysroot_mesa3d="${_pri_mesa3dws}/root"
+_pri_mesa3d_preset="${_pri_mesa3d_preset:-sw}"
 
 envbase() {
   [ ! -d "$BUILD_SYSROOT" ] || { echo "Already defined BUILD_SYSROOT=$BUILD_SYSROOT"; return 0; }
@@ -96,11 +97,6 @@ envbase() {
 
   if [ -n "${_pri_sysroot_py}" ]; then
     LD_LIBRARY_PATH=${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}${_pri_sysroot_py}/usr/lib
-  fi
-
-  if [ -n "${_pri_sysroot_mesa3d}" ]; then
-    LD_LIBRARY_PATH=${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}${_pri_sysroot_mesa3d}/usr/lib
-    export GBM_BACKENDS_PATH=${_pri_sysroot_mesa3d}/usr/lib/gbm
   fi
 
   export LD_LIBRARY_PATH
@@ -121,6 +117,11 @@ envbase() {
 
 mesa3denv() {
   [ -d "${_pri_sysroot_mesa3d}" ] || { echo "miss ${_pri_sysroot_mesa3d}"; return 1; }
+  _pri_mesa_lib="${_pri_sysroot_mesa3d}/usr/lib"
+  [ -r "$_pri_mesa_lib/libEGL.so.1" ] || { echo "missing $_pri_mesa_lib/libEGL.so.1"; return 1; }
+  # Prefer the staged Mesa even when envbase reused a prior sysroot setup.
+  _pri_other_libs=$(remove_path_multi "${LD_LIBRARY_PATH:-}" "$_pri_mesa_lib") || :
+  export LD_LIBRARY_PATH="$_pri_mesa_lib${_pri_other_libs:+:$_pri_other_libs}"
 
   unset LIBGL_ALWAYS_SOFTWARE
   unset GALLIUM_DRIVER

@@ -2,11 +2,11 @@
 
 . /etc/init.d/func
 
-_pri_tag="tidss-initd"
+_pri_tag="graphic-initd"
 
 log_d "$0 $*"
 
-_lo_tidss_ko="fb display-connector ite-it66121 tidss"
+_lo_tidss_ko="fb display-connector ite-it66121 tidss powervr"
 
 tidss_start () {
   for ko in $_lo_tidss_ko; do
