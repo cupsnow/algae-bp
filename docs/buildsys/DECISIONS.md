@@ -26,6 +26,11 @@ Each record is accepted for design. Implementation and validation are pending. I
 | ADR-018 — Expat and D-Bus as initial integration milestone. | Accepted | Runtime trial provides fixtures | Prove Expat then D-Bus | Start with whole distro | Limited initial class coverage | Verify both closures and an edit |
 | ADR-019 — Optional runtime opkg. | Accepted | Appliances can be immutable | Make runtime opkg optional | Require it in every image | Two profile modes | Boot and inventory both |
 | ADR-020 — Gradual retirement of the legacy builder. | Accepted | Downstream scripts need stability | Retire only after parity and rollback | Immediate replacement | Extended support window | Rehearse fallback on last release |
+| ADR-021 — Retire APP_BUILD | Accepted | Same CPU can hide different build inputs | Isolate by platform, role and ABI | Shared architecture directory | More separate builds | Compare bp and QEMU paths |
+| ADR-022 — Native fallback | Accepted | Host products reuse board package rules | Omitted platform defaults to ub20 with implicit native tools | Default to bp | Board scripts must select their platform | Compare omitted and explicit ub20 without SDKs |
+| ADR-023 — Named toolchains | Accepted | One board can contain Linux and MCU processors | Select primary and auxiliary toolchains per platform and recipe | Global compiler prefix | Each role needs appropriate checks | Build Linux and firmware concurrently without flag leakage |
+
+See [platform selection](ARCHITECTURE.md#platform-and-toolchain-selection) for proposed syntax.
 
 ## Open questions and recommended experiments
 

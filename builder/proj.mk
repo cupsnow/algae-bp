@@ -107,6 +107,11 @@ TOUPPER=$(call MAPTO,$(LOWERCASECHARACTERS),$(UPPERCASECHARACTERS),$1)
 ENVPATH=$(subst $(SPACE),:,$(call UNIQ,$(subst :,$(SPACE),$(strip $1))))
 
 #------------------------------------
+# $(dir ...) but trim trailing slash
+#
+dir2=$(foreach d,$(dir $(1)),$(if $(filter /,$(d)),/,$(patsubst %/,%,$(d))))
+
+#------------------------------------
 # example: $(eval $(call DEF_DESTDEP,gmp))
 # input 1 args
 # 1. name

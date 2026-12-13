@@ -27,6 +27,7 @@ LLVM_TARGETS='X86;AArch64;SPIRV'
 HEADERS=${HEADERS:-$SRC/spirv-tools/external/spirv-headers}
 TEST_SRC=${TEST_SRC:-$SRC}
 TEST_TREES='vulkan-headers vulkan-loader vulkan-tools opencl-headers opencl-icd-loader clinfo mesa-demos'
+
 # Native LLVM tools take priority over other host tools.
 export PATH="$HOST/bin:$PATH"
 unset CC CXX CPP AR AS LD RANLIB STRIP CFLAGS CXXFLAGS CPPFLAGS LDFLAGS \
@@ -77,7 +78,18 @@ activate_venv() {
   export PATH="$HOST/bin:$PATH"
 }
 
+test_trees_repo() {
+  for i in $TEST_TREES; do
+    ( 
+      cd ${TEST_SRC}/${i}
+      repo=$(git remote -v | awk "/fetch/ {print \$2}")
+      echo "${i}: ${repo}"
+    )
+  done
+}
+
 help() {
+
   cat <<HELP
 Usage: builder/build_mesa3d_bp.sh COMMAND
   --print=NAME    print the resolved value of a shell variable and exit
@@ -113,50 +125,95 @@ PYVENVDIR defaults to algae-bp/.venv; activated for check and all build/package 
 Create it with make pyvenv. Help and manifest do not require a venv.
 Native tools and caches are shared under COMMON_OUT.
 Use a separate OUT and ROOT for each platform.
-BeaglePlay also builds the upstream PowerVR Vulkan driver. No source updates or patches.
+BeaglePlay also builds the upstream PowerVR Vulkan driver. No source patches.
+Missing default SPIRV-Headers are fetched with SPIRV-Tools utils/git-sync-deps.
+Existing headers and custom HEADERS paths are not synchronized.
 Use an opt-in per-process PowerVR smoke test (see docs/mesa3d-build.md).
 Individual stages require their preceding dependencies to have been installed.
+
+TEST_TREES repo
+$(: test_trees_repo)
+vulkan-headers: https://github.com/KhronosGroup/Vulkan-Headers.git
+vulkan-loader: https://github.com/KhronosGroup/Vulkan-Loader.git
+vulkan-tools: https://github.com/KhronosGroup/Vulkan-Tools.git
+opencl-headers: https://github.com/KhronosGroup/OpenCL-Headers.git
+opencl-icd-loader: https://github.com/KhronosGroup/OpenCL-ICD-Loader.git
+clinfo: https://github.com/Oblomov/clinfo.git
+mesa-demos: https://gitlab.freedesktop.org/mesa/demos.git
+
 HELP
 }
 
 manifest() {
   for tree in llvm-project mesa3d spirv-tools spirv-llvm-translator glslang; do
-    printf '%s ' "$tree"
+    printf "%s " "$tree"
     git -C "$SRC/$tree" describe --always --dirty
     git -C "$SRC/$tree" rev-parse HEAD
+    git -C "$SRC/$tree" remote -v | awk "/fetch/ {print \$2}"
   done
-  printf 'SPIRV-Headers '; git -C "$HEADERS" rev-parse HEAD
+
+  printf 'SPIRV-Headers '
+  git -C "$HEADERS" describe --always --dirty
+  git -C "$HEADERS" rev-parse HEAD
+  git -C "$HEADERS" remote -v | awk "/fetch/ {print \$2}"
+
   # Intentional splitting: TEST_TREES contains fixed, space-separated names.
   for tree in $TEST_TREES; do
     if [ -d "$TEST_SRC/$tree" ]; then
-      printf '%s ' "$tree"
+      printf "%s " "$tree"
       git -C "$TEST_SRC/$tree" describe --always --dirty
       git -C "$TEST_SRC/$tree" rev-parse HEAD
+      git -C "$SRC/$tree" remote -v | awk "/fetch/ {print \$2}"
     fi
   done
+}
+
+ensure_spirv_headers() {
+  [ ! -f "$HEADERS/include/spirv/unified1/spirv.hpp" ] || return 0
+  [ "$HEADERS" = "$SRC/spirv-tools/external/spirv-headers" ] ||
+    fail "missing SPIRV-Headers at custom HEADERS path: $HEADERS"
+  [ -f "$SRC/spirv-tools/utils/git-sync-deps" ] ||
+    fail "missing $SRC/spirv-tools/utils/git-sync-deps"
+  # Tests are disabled: fetch only the headers, at the revision pinned in DEPS.
+  (
+    cd "$SRC/spirv-tools"
+    run python3 utils/git-sync-deps --prefix external/spirv-headers
+  )
+  [ -f "$HEADERS/include/spirv/unified1/spirv.hpp" ] ||
+    fail "git-sync-deps did not provide SPIRV-Headers: $HEADERS"
 }
 
 check() {
   for tree in llvm-project/llvm mesa3d spirv-tools spirv-llvm-translator glslang; do
     [ -d "$SRC/$tree" ] || fail "missing $SRC/$tree"
   done
+
   check_test_sources
-  [ -f "$HEADERS/include/spirv/unified1/spirv.hpp" ] || fail "missing SPIRV-Headers: $HEADERS"
+
+  ensure_spirv_headers
+
   for tool in cmake ninja meson pkg-config python3 gcc g++ rustc bindgen bison flex; do
     command -v "$tool" >/dev/null || fail "missing host tool: $tool (see docs/mesa3d-build.md)"
   done
+
   for tool in gcc g++ ar ranlib strip; do
     [ -x "${CROSS}$tool" ] || fail "missing ${CROSS}$tool"
   done
+
   machine=$("${CROSS}gcc" -dumpmachine)
   case "$machine" in
-    aarch64*) ;;
-    *) fail 'compiler must target AArch64' ;;
+  aarch64*) ;;
+  *) fail 'compiler must target AArch64' ;;
   esac
+
   [ -d "$GCC_SYSROOT" ] || fail "missing compiler sysroot: $GCC_SYSROOT"
+
   python3 -c 'import mako, yaml, packaging'
+
   dependency_setup
+
   deps_target
+
   dir=$(rustc --print target-libdir --target aarch64-unknown-linux-gnu)
   [ -d "$dir" ] || fail 'install Rust aarch64-unknown-linux-gnu standard libraries'
   run cmake --version
@@ -324,6 +381,7 @@ llvm() (
 )
 
 spirv() (
+  ensure_spirv_headers
   arch=$1 prefix=$HOST
   [ "$arch" = target ] && prefix="$ROOT/usr"
   cmake_build "spirv-tools-$arch" "$SRC/spirv-tools" "$arch" \

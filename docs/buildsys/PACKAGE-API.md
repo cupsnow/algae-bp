@@ -2,6 +2,8 @@
 
 All snippets are design examples. Validate upstream options and supply release metadata from pinned checkouts before use. One file under buildsys/packages/&lt;name&gt;/ registers one source. Use lowercase ASCII names starting with a letter and continuing with letters, digits or hyphens. Convert to uppercase and map hyphens to underscores for variable keys. Reserve generated target suffixes. Reject normalized collisions, duplicate owners, undefined classes, malformed metadata and unknown enabled dependencies with file, field and producer diagnostics.
 
+Use the same class for host products and board packages. Apply cross arguments only when the selected role declares a cross toolchain. For example, `SENSOR_FW_TOOLCHAIN_ROLE := mcu` selects the platform’s MCU settings for that source alone. Native build helpers in S_HOST_DEPENDS always use host tools. See [platform selection](ARCHITECTURE.md#platform-and-toolchain-selection).
+
 ## Variables
 
 S denotes the source key and B a binary key. The main binary normally shares the source name. Lists use whitespace separated atoms. Keep paths without whitespace initially and pass structured strings through metadata files, never shell eval.
@@ -11,6 +13,7 @@ S denotes the source key and B a binary key. The main binary normally shares the
 | register-package argument, S_NAME | canonical source name, optional NAME must agree |
 | S_SOURCE_DIR, S_VERSION, S_RELEASE | absolute read-only input, required upstream version, positive revision starting at 1 subject to the local ledger |
 | S_CLASS, S_PATCHES | required backend, ordered patch paths relative to definition |
+| S_TOOLCHAIN_ROLE | proposed selector, defaults to primary (implicit native on ub20). Firmware may select mcu when declared by the platform |
 | S_BUILD_DEPENDS, S_HOST_DEPENDS | staged binary names and native tool names, both empty by default |
 | S_CONFIGURE_ARGS, S_CPPFLAGS, S_CFLAGS, S_CXXFLAGS, S_LDFLAGS | append to platform defaults without removing sysroot guards |
 | S_MAKE_ARGS, S_INSTALL_ARGS | backend arguments, cannot redirect DESTDIR outside private root |

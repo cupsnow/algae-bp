@@ -4,7 +4,8 @@ help:
 	@echo '  help    Show this guide (default)'
 	@echo '  config  Show selected settings and GNU Make origins'
 	@echo '  list    List platforms and available packages'
-	@echo 'Use SITE_MK= to skip site.mk. No SDK is required.'
+	@echo 'Use SITE_MK= to skip site.mk. The goals above need no SDK.'
+	@echo '  check   Validate the selected compiler, sysroot and linker'
 
 # Keep a deferred compiler query in a trusted site file unevaluated.
 config_keys := SITE_MK APP_PLATFORM APP_BUILD APP_ATTR SOURCE_DIR V

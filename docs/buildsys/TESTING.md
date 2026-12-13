@@ -1,6 +1,16 @@
 # Proposed validation plan
 
-Run `python3 buildsys/tests/test_config.py -v` from the repository root for the standalone Phase 1 configuration tests. See [roadmap evidence](ROADMAP.md#first-review-evidence). The remaining gates apply as features land. Use disposable workspaces, read-only sibling snapshots, an empty HOME, controlled PATH and no host package database writes. Save input locks, tool versions, normalized traces, exit status and before/after manifests with every result.
+Run `python3 buildsys/tests/test_config.py -v` from the repository root for the standalone Phase 1 configuration tests. See [configuration evidence](ROADMAP.md#first-review-evidence) and [toolchain evidence](ROADMAP.md#second-review-evidence). The remaining gates apply as features land. Use disposable workspaces, read-only sibling snapshots, an empty HOME, controlled PATH and no host package database writes. Save input locks, tool versions, normalized traces, exit status and before/after manifests with every result.
+
+## Platform model regressions
+
+Planned for the revised design. Use an empty environment with no site file unless testing precedence.
+
+- Compare omitted APP_PLATFORM and explicit ub20. Require identical effective host selection, no SDK probes, no injected cross flags and no APP_BUILD in config. Keep unknown and empty platform errors.
+- Select bp via site, override with ub20 on the command line and verify native mode. Test a native compiler override.
+- Select bp and qemuarm64 explicitly for missing SDK tests. Check both can select the same SDK while keeping output paths separate.
+- Use fake Linux and bare-metal compilers. Missing MCU tools must leave primary checks usable. Requesting MCU work must diagnose its missing compiler. Reject a Linux tuple for a bare-metal role and vice versa.
+- Run both roles and a native helper in parallel. Inspect captured arguments for leaked compiler, sysroot or linker settings. Changing an MCU prefix must leave unrelated Linux and host fingerprints unchanged.
 
 ## Fast unit and fixture gates
 

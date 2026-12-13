@@ -235,12 +235,14 @@ help_depgraph:
 
 #------------------------------------
 #
-ifneq ($(strip $(wildcard $(TOOLCHAIN_SYSROOT)/../lib64/libstdc++.so)),)
-CMD_RSYNC_TOOLCHAIN_STDCXX=$(call ENSURE_VAR_EXIST,$(1),"CMD_RSYNC_TOOLCHAIN_STDCXX invalid argument") \
-  cd $(TOOLCHAIN_SYSROOT)/.. \
+TOOLCHAIN_STDCXX=$(shell $(C++) -print-file-name=libstdc++.so.6)
+TOOLCHAIN_STDCXX_DIR=$(call dir2,$(abspath $(TOOLCHAIN_STDCXX)))
+ifneq ($(TOOLCHAIN_STDCXX_DIR),$(abspath $(TOOLCHAIN_SYSROOT)))
+CMD_RSYNC_TOOLCHAIN_STDCXX=$(info call ENSURE_VAR_EXIST,$(1),"CMD_RSYNC_TOOLCHAIN_STDCXX invalid argument") \
+  cd $(call dir2,$(TOOLCHAIN_STDCXX_DIR)) \
     && rsync -aR --ignore-missing-args $(RSYNC_VERBOSE) \
         $(foreach i,*.a *.o *.la *.py,--exclude="${i}") \
-        lib64 \
+        $(notdir $(TOOLCHAIN_STDCXX_DIR)) \
         $(1)
 else
 CMD_RSYNC_TOOLCHAIN_STDCXX=true

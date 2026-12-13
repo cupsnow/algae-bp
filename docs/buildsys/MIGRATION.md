@@ -25,7 +25,11 @@ Keep both builders usable from one source layout, with independent outputs. Neve
 | APP_PLATFORM=bp dist | APP_PLATFORM=bp dist | gated profile and image |
 | distclean | individual -clean goals | no alias for shared deletion |
 
-Accept APP_PLATFORM, APP_ATTR feature tokens, derived APP_BUILD, CROSS_COMPILE and V. Map PKGDIR2 to SOURCE_DIR (parent by default) and reviewed package_DIR overrides to S_SOURCE_DIR. Honor trusted site.mk paths after validation. Warn on unknown feature tokens and reject inconsistent compiler tuples. Replace BUILD_SYSROOT with a generated consumer STAGING_DIR and refuse legacy DESTDIR injection. Implement aliases as phony prerequisites and warn when semantics differ. Do not silently redirect scripts that expect tar archives.
+**Default change planned.** The legacy builder and current Phase 1 prototype default to bp. In the revised design, commands without a platform default to native ub20 when no site or environment selection exists. For every board command above, carry the intended APP_PLATFORM on both sides, including rows showing only goal names. Audit CI, wrappers and recursive calls before changing defaults.
+
+Remove APP_BUILD from v2 site files and scripts. Replace architecture-based output paths with platform and role paths. Move compiler settings into [named toolchains](ARCHITECTURE.md#named-toolchains). Keep the old Makefile unchanged.
+
+Accept APP_PLATFORM, APP_ATTR feature tokens, primary cross CROSS_COMPILE and V. Map PKGDIR2 to SOURCE_DIR (parent by default) and reviewed package_DIR overrides to S_SOURCE_DIR. Honor trusted site.mk paths after validation. Warn on unknown feature tokens and reject inconsistent compiler tuples. Replace BUILD_SYSROOT with a generated consumer STAGING_DIR and refuse legacy DESTDIR injection. Implement aliases as phony prerequisites and warn when semantics differ. Do not silently redirect scripts that expect tar archives.
 
 ## Port procedure
 

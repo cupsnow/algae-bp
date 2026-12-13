@@ -25,11 +25,20 @@ Start Phase 1 with three reviews. First land the help-only entry and precedence 
 - [x] Independent Makefile.new entry point.
 - [x] Configuration loading.
 - [x] Platform registration.
-- [ ] Toolchain discovery.
+- [x] Toolchain discovery.
 - [ ] Logging and help.
 - [ ] Directory management.
 - [ ] Native host tools.
 - [ ] Native opkg bootstrap.
+
+### Next review — platform model
+
+The evidence below describes the earlier bp-default prototype. Revalidate discovery after applying [the revised design](ARCHITECTURE.md#platform-and-toolchain-selection).
+
+- [ ] Remove APP_BUILD and its conflict tests from v2. Keep the legacy builder intact.
+- [ ] Default an unspecified platform to ub20 and exercise implicit native tools.
+- [ ] Declare named primary and auxiliary toolchains and scope probes by role.
+- [ ] Run [platform regression cases](TESTING.md#platform-model-regressions) before implementing guarded output directories and logging.
 
 ### First review evidence
 
@@ -39,7 +48,15 @@ GNU Make 4.4.1 and Python 3.14.4 on Linux, branch `buildsys/phase1`.
 - `make -f Makefile.new help config list` passed with the local site file and default bp. Explicit bp, qemuarm64 and ub20 configuration reports passed with the site disabled.
 - Local inventory for later probes includes `tool/gcc-aarch64/bin/aarch64-linux-gnu-gcc`, libexpat `ac140c2d`, dbus `1d58afc` and opkg `6a3ce19`. These are observations, not dependency pins or build results.
 
-Help is available. Logging, deferred SDK validation via `check`, guarded directories and native bootstrap remain open. No packages have migrated. Use the original Makefile for production work.
+### Second review evidence
+
+Based on `4ef7c630c9`, using the same Linux environment as the first review.
+
+- `python3 buildsys/tests/test_config.py -v` passed 14 tests, including missing and ambiguous compilers, deferred site queries, prefix overrides, wrong tuples, sysroot escapes to /, missing sources, missing linker and failed linking.
+- `make -f Makefile.new APP_PLATFORM=qemuarm64 check` and the bp equivalent compiled and linked against the local aarch64-linux-gnu SDK. ub20 passed with native x86_64-linux-gnu GCC. No target binaries ran.
+- `make -f Makefile.new SITE_MK= APP_PLATFORM=bp CROSS_COMPILE=/usr/bin/ check` correctly rejected the host tuple.
+
+Help is available. Logging, guarded directories and native bootstrap remain open. No packages have migrated. Use the original Makefile for production work.
 
 **Exit gate** — help works without SDK, check diagnoses missing tools, native opkg passes confined probe.
 

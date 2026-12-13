@@ -79,6 +79,81 @@ class ConfigTest(unittest.TestCase):
         self.assertIn("requires APP_BUILD=aarch64",
                       self.invoke("APP_BUILD=arm", success=False))
 
+    def fake_sdk(self, tuple_name="aarch64-none-linux-gnu", link_status=0):
+        sdk = self.root / "tool/gcc-aarch64"
+        (sdk / "bin").mkdir(parents=True)
+        (sdk / "sysroot").mkdir()
+        compiler = sdk / "bin/test-gcc"
+        compiler.write_text(f"""#!/bin/bash
+case "$1" in
+    -dumpmachine) echo '{tuple_name}' ;;
+    -print-sysroot) echo '{sdk}/sysroot' ;;
+    -print-prog-name=ld) echo '{sdk}/bin/test-ld' ;;
+    --sysroot=*) exit {link_status} ;;
+    *) exit 99 ;;
+esac
+""")
+        compiler.chmod(0o755)
+        (sdk / "bin/test-ld").symlink_to("/bin/true")
+        return sdk
+
+    def test_missing_sdk(self):
+        for board in ("bp", "qemuarm64"):
+            output = self.invoke("check", "APP_PLATFORM=" + board, success=False)
+            self.assertIn("check [" + board + "]", output)
+            self.assertIn("Missing AArch64 gcc", output)
+            self.assertIn("CROSS_COMPILE", output)
+
+    def test_native_without_compiler(self):
+        output = self.invoke("APP_PLATFORM=ub20", "check", success=False)
+        self.assertIn("check [ub20]: Missing compiler gcc", output)
+
+    def test_deferred_site_sdk(self):
+        sdk = self.fake_sdk()
+        self.site.write_text(
+            "TOOLCHAIN_PATH = $(shell echo called > probe; echo " + str(sdk) + ")\n")
+        before = self.snapshot()
+        self.invoke("help", "config", "list")
+        self.assertEqual(before, self.snapshot())
+        self.invoke("check")
+        self.assertTrue((self.root / "probe").exists())
+
+    def test_sdk_selection(self):
+        sdk = self.fake_sdk()
+        before = self.snapshot()
+        self.assertIn("TARGET=aarch64-none-linux-gnu", self.invoke("check"))
+        self.assertEqual(before, self.snapshot())
+        self.assertIn("missing-gcc", self.invoke(
+            "check", "CROSS_COMPILE=missing-", success=False))
+        (sdk / "bin/other-gcc").symlink_to("test-gcc")
+        self.assertIn("Multiple gcc", self.invoke("check", success=False))
+        self.assertIn("test-gcc", self.invoke("check", "CROSS_COMPILE=test-"))
+        self.assertIn("test-gcc", self.invoke(
+            "check", "CROSS_COMPILE=" + str(sdk / "bin/test-")))
+
+    def test_tuple_mismatch(self):
+        self.fake_sdk("x86_64-linux-gnu")
+        output = self.invoke("APP_PLATFORM=qemuarm64", "check", success=False)
+        self.assertIn("x86_64-linux-gnu, expected aarch64 Linux", output)
+
+    def test_cross_sysroot(self):
+        sdk = self.fake_sdk()
+        (sdk / "host").symlink_to("/")
+        for root in ("/", str(sdk / "host"), str(sdk / "missing"), "relative"):
+            output = self.invoke("check", "TOOLCHAIN_SYSROOT=" + root, success=False)
+            self.assertIn("sysroot", output)
+
+    def test_link_failure(self):
+        sdk = self.fake_sdk(link_status=1)
+        self.assertIn("compile/link failed", self.invoke("check", success=False))
+        (sdk / "bin/test-ld").unlink()
+        self.assertIn("linker", self.invoke("check", success=False))
+
+    def test_source_directory(self):
+        self.fake_sdk()
+        self.assertIn("Missing SOURCE_DIR", self.invoke(
+            "check", "SOURCE_DIR=/absent-fixture-directory", success=False))
+
     def test_root_required(self):
         self.assertIn("Run make", self.invoke(cwd=self.root.parent, success=False))
 
