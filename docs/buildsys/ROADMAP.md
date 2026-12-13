@@ -20,16 +20,26 @@ Start Phase 1 with three reviews. First land the help-only entry and precedence 
 
 ## Phase 1 — Framework foundation
 
-**Planned** · Requires Phase 0 acceptance. Deliver standalone configuration report and native tool manifest.
+**In progress** · Based on handoff `fb09c15b0e`. Deliver standalone configuration report and native tool manifest.
 
-- [ ] Independent Makefile.new entry point.
-- [ ] Configuration loading.
-- [ ] Platform registration.
+- [x] Independent Makefile.new entry point.
+- [x] Configuration loading.
+- [x] Platform registration.
 - [ ] Toolchain discovery.
 - [ ] Logging and help.
 - [ ] Directory management.
 - [ ] Native host tools.
 - [ ] Native opkg bootstrap.
+
+### First review evidence
+
+GNU Make 4.4.1 and Python 3.14.4 on Linux, branch `buildsys/phase1`.
+
+- `python3 buildsys/tests/test_config.py -v` passed all six tests. The isolated copy has no legacy Makefile or SDK. Tests cover empty PATH, deferred compiler expressions, unchanged fixture contents, phony goals, platform defaults, site selection, command-line precedence, invalid platforms, APP_BUILD conflicts and working directory errors.
+- `make -f Makefile.new help config list` passed with the local site file and default bp. Explicit bp, qemuarm64 and ub20 configuration reports passed with the site disabled.
+- Local inventory for later probes includes `tool/gcc-aarch64/bin/aarch64-linux-gnu-gcc`, libexpat `ac140c2d`, dbus `1d58afc` and opkg `6a3ce19`. These are observations, not dependency pins or build results.
+
+Help is available. Logging, deferred SDK validation via `check`, guarded directories and native bootstrap remain open. No packages have migrated. Use the original Makefile for production work.
 
 **Exit gate** — help works without SDK, check diagnoses missing tools, native opkg passes confined probe.
 

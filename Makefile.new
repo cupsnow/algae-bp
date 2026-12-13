@@ -1,0 +1,7 @@
+.DEFAULT_GOAL := help
+BUILDSYS_ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
+ifneq ($(CURDIR),$(BUILDSYS_ROOT))
+$(error Run make -f Makefile.new from $(BUILDSYS_ROOT))
+endif
+
+include buildsys/main.mk

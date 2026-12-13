@@ -1,6 +1,6 @@
 # Proposed validation plan
 
-No v2 tests have run. Commands below become applicable as phases land. Use disposable workspaces, read-only sibling snapshots, an empty HOME, controlled PATH and no host package database writes. Save input locks, tool versions, normalized traces, exit status and before/after manifests with every result.
+Run `python3 buildsys/tests/test_config.py -v` from the repository root for the standalone Phase 1 configuration tests. See [roadmap evidence](ROADMAP.md#first-review-evidence). The remaining gates apply as features land. Use disposable workspaces, read-only sibling snapshots, an empty HOME, controlled PATH and no host package database writes. Save input locks, tool versions, normalized traces, exit status and before/after manifests with every result.
 
 ## Fast unit and fixture gates
 

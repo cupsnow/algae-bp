@@ -1,6 +1,6 @@
 # Resume engineering on cupsnow/algae-bp
 
-Repository https://github.com/cupsnow/algae-bp. The production GNU Make builder handles cross tools, libraries, BSPs and images. Phase 0 inspected main at `5f6f9608b4ce695ccbfa12390bbfb6b2ba158cdd`. The documentation branch is `docs/buildsys-handoff`. This package records the review, design, decisions, test gates and migration inventory. **No replacement builder has been implemented or tested.** Verify the current checkout before assuming this baseline still applies.
+Repository https://github.com/cupsnow/algae-bp. The production GNU Make builder handles cross tools, libraries, BSPs and images. Phase 0 inspected main at `5f6f9608b4ce695ccbfa12390bbfb6b2ba158cdd`. The documentation branch is `docs/buildsys-handoff`. This package records the review, design, decisions, test gates and migration inventory. **Phase 1 has started.** Standalone help, config and list are available. See [verification evidence](ROADMAP.md#first-review-evidence). Verify the current checkout before assuming this baseline still applies.
 
 ## Constraints to carry forward
 
@@ -21,4 +21,4 @@ Repository https://github.com/cupsnow/algae-bp. The production GNU Make builder 
 
 ## Paste into VS Code Codex
 
-> Read docs/buildsys/CODEX-HANDOFF.md and applicable AGENTS.md. Start Phase 1 on a separate branch. Implement the independent Makefile.new entry, buildsys configuration, platform selection and compiler-free help/config/list first. Add tests for precedence, unknown platforms and absent SDKs. Preserve legacy files, sibling sources and existing user changes. Run the focused tests, update roadmap evidence and report the diff and remaining native bootstrap work. Stop before package migration.
+> Read docs/buildsys/CODEX-HANDOFF.md and applicable AGENTS.md. Continue Phase 1 on the implementation branch. Run python3 buildsys/tests/test_config.py -v first. Add deferred toolchain checks and tests for missing SDKs and compiler tuple conflicts. Keep help/config/list compiler-free. Preserve legacy files, sibling sources and existing changes. Update ROADMAP.md with verification evidence. Leave native bootstrap and package migration for later reviews.
