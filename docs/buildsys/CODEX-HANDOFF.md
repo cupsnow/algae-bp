@@ -1,0 +1,24 @@
+# Resume engineering on cupsnow/algae-bp
+
+Repository https://github.com/cupsnow/algae-bp. The production GNU Make builder handles cross tools, libraries, BSPs and images. Phase 0 inspected main at `5f6f9608b4ce695ccbfa12390bbfb6b2ba158cdd`. The documentation branch is `docs/buildsys-handoff`. This package records the review, design, decisions, test gates and migration inventory. **No replacement builder has been implemented or tested.** Verify the current checkout before assuming this baseline still applies.
+
+## Constraints to carry forward
+
+* Keep `make APP_PLATFORM=bp expat` working. Future `make -f Makefile.new APP_PLATFORM=bp expat` must use independent buildsys/ rules and build-v2/ outputs. No legacy recursive fallback or dependency on old sysroots. Retain trusted site.mk overrides, APP_PLATFORM, APP_ATTR, APP_BUILD, CROSS_COMPILE and V where compatible.
+* The current Makefile includes builder/proj.mk and optional site.mk. Its SDK checks can block help. Its distclean removes ../build. Do not run that target or assume recursive dry runs are safe. Default sources are siblings, including ../libexpat/expat and ../dbus. Never patch or regenerate files in those working trees. Keep unrelated changes untouched.
+* GNU Make schedules source producers and native tools using the jobserver. Use Bash for short checked operations and Python for structured packaging. Keep registration declarative and classes small. Project recursion selects Makefile.new explicitly, upstream recursion selects the upstream Makefile. Use Linux kernel coding style where practical for C/C++ and follow current AGENTS.md instructions.
+* Snapshot, patch, stage declared dependencies, configure, compile, install privately, split, generate IPKs and publish a local feed. Key successful stamps by actual inputs. Protect cleanup with canonical path and ownership checks. Keep host tools, platforms and ABIs isolated.
+* Native opkg installs development and runtime closures with separate offline roots and databases. Start with isolated consumer roots and toolchain libc/loader. Keep target opkg optional. Never execute target scripts on the host. The existing builder/build-ipk.py filters two runtime archives. docs/ipk.md describes an internal solver while current target rules declare libarchive and libsolv with zlib needs. Pin and probe external sources before promising any CLI, native dependency or solver behavior.
+* First end-to-end gate is qemuarm64. Build native opkg, Autotools Expat and runtime/dev IPKs. Install expat-dev alone and verify matching expat. Cross-build Meson D-Bus using only declared staging inputs, publish its split and request dbus alone in a clean target. Verify automatic expat, no development leakage, no-op repeat, changed local revision and legacy compatibility. Defer broad ports, BSP and default switch until their gates pass.
+
+## Working sequence
+
+1. Read [overview](README.md), [audit](EXISTING-BUILDER.md), [architecture](ARCHITECTURE.md) and [decisions](DECISIONS.md). Consult [API](PACKAGE-API.md) and [packaging](IPK-DESIGN.md) before changing interfaces. Use [roadmap](ROADMAP.md), [tests](TESTING.md) and [inventory](MIGRATION.md) to track delivery.
+2. Inspect `git status --short --branch`, `git log -1` and applicable instructions. Start a separate implementation branch from a revision containing this handoff. Review any trusted site file before inclusion. Record available SDKs and sibling pins without modifying them.
+3. Land Phase 1 in small reviews. Begin with help, config, list and platform precedence. Add deferred toolchain checks, scoped directories and logging next. Then bootstrap native opkg under build-v2/host and verify confinement. Leave package generation for Phase 2.
+4. Test with and without compiler paths. Informational goals must succeed without creating build products. Unknown platforms and missing required tools must produce actionable failures. Verify command-line overrides and unchanged external trees. Report skipped tests and missing prerequisites explicitly.
+5. For every review update roadmap evidence and applicable inventory rows, test commands and interface examples. Record decision changes and unresolved experiments. Check the diff for unintended outputs and report tested platforms and rollback steps.
+
+## Paste into VS Code Codex
+
+> Read docs/buildsys/CODEX-HANDOFF.md and applicable AGENTS.md. Start Phase 1 on a separate branch. Implement the independent Makefile.new entry, buildsys configuration, platform selection and compiler-free help/config/list first. Add tests for precedence, unknown platforms and absent SDKs. Preserve legacy files, sibling sources and existing user changes. Run the focused tests, update roadmap evidence and report the diff and remaining native bootstrap work. Stop before package migration.
