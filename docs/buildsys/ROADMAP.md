@@ -1,8 +1,6 @@
 # Implementation roadmap
 
-Phase 0 covers analysis only. All implementation gates are open. Work in small commits, record revision, environment and evidence next to each completed item and update the [migration queue](MIGRATION.md). Never infer acceptance from a checked task alone.
-
-Start Phase 1 with three reviews. First land the help-only entry and precedence fixtures. Then add platform validation, lazy compiler probes and guarded output creation. Finally isolate native tools and prove the opkg bootstrap using disposable roots. Introduce only the class features needed for Expat and Meson D-Bus before Phase 5.
+Track each implementation gate against the [regression plan](TESTING.md) and [migration queue](MIGRATION.md). Record the revision, environment and evidence next to completed work. The role and instance contracts are design changes. Existing prototype evidence follows below.
 
 ## Phase 0 — Analysis and documentation
 
@@ -14,13 +12,13 @@ Start Phase 1 with three reviews. First land the help-only entry and precedence 
 - [x] Record architectural decisions.
 - [x] Identify unresolved technical questions.
 
-**Exit gate** — All ten documents link and agree with the inspected revision.
+**Exit gate** — All buildsys documents link and agree with the inspected revision.
 
 **Risk and rollback** — stale facts. If observed, correct references before coding.
 
 ## Phase 1 — Framework foundation
 
-**In progress** · Based on handoff `fb09c15b0e`. Deliver standalone configuration report and native tool manifest.
+**In progress** · The prototype began from handoff `fb09c15b0e`. Deliver role-aware configuration, synthetic package instances and a native tool manifest.
 
 - [x] Independent Makefile.new entry point.
 - [x] Configuration loading.
@@ -31,14 +29,27 @@ Start Phase 1 with three reviews. First land the help-only entry and precedence 
 - [ ] Native host tools.
 - [ ] Native opkg bootstrap.
 
-### Next review — platform model
+### Phase 1A — Platform model
 
-The evidence below describes the earlier bp-default prototype. Revalidate discovery after applying [the revised design](ARCHITECTURE.md#platform-and-toolchain-selection).
+- [ ] Apply ADR-021 through ADR-023. Retire APP_BUILD in v2, preserve legacy and default an undefined platform to native ub20.
+- [ ] Declare flat roles and map named toolchains. Validate only the selected role's compiler, tuple and SDK.
+- [ ] Verify primary-only configuration without an auxiliary SDK and probe-free help, config and list.
 
-- [ ] Remove APP_BUILD and its conflict tests from v2. Keep the legacy builder intact.
-- [ ] Default an unspecified platform to ub20 and exercise implicit native tools.
-- [ ] Declare named primary and auxiliary toolchains and scope probes by role.
-- [ ] Run [platform regression cases](TESTING.md#platform-model-regressions) before implementing guarded output directories and logging.
+### Phase 1B — Execution context isolation
+
+- [ ] Separate host bootstrap and product contexts. Add role and ABI paths, guarded ownership, logging and configuration inspection.
+- [ ] Verify that host and role compiler flags, sysroots, linker inputs and pkg-config paths stay isolated.
+
+### Phase 1C — Package instance foundation
+
+- [ ] Register source definitions, supported roles and available instances. Emit explicit qualified targets and primary aliases.
+- [ ] Validate requested role names, collisions and unavailable instances.
+- [ ] Build a small fixture library for two synthetic roles in parallel. Verify separate directories, compiler traces and stamps.
+
+### Phase 1D — Host infrastructure
+
+- [ ] Bootstrap native opkg and isolate its host dependencies under the host fingerprint.
+- [ ] Verify parser and solver selection, archive compatibility and confined offline writes in disposable roots.
 
 ### First review evidence
 
@@ -58,52 +69,37 @@ Based on `4ef7c630c9`, using the same Linux environment as the first review.
 
 Help is available. Logging, guarded directories and native bootstrap remain open. No packages have migrated. Use the original Makefile for production work.
 
-**Exit gate** — help works without SDK, check diagnoses missing tools, native opkg passes confined probe.
+**Exit gate** — probe-free discovery, validated role contexts, concurrent fixture instances and a confined native opkg probe.
 
 **Risk and rollback** — host contamination. If observed, disable bootstrap and retain discovery tests.
 
-## Phase 2 — Package infrastructure
+## Phase 2 — Role-aware package lifecycle
 
-**Planned** · Requires Phase 1 acceptance. Deliver fixture producer and offline databases.
+**Planned** · Requires Phase 1 acceptance.
 
-- [ ] Generic package lifecycle.
-- [ ] Package registration.
-- [ ] Lifecycle stamps.
-- [ ] Private DESTDIR installation.
-- [ ] IPK generation.
-- [ ] Package splitting.
-- [ ] Local feed generation.
-- [ ] Offline package installation.
+- [ ] Implement instance-scoped lifecycle stages, content manifests, stamps and private DESTDIR.
+- [ ] Register role-scoped binaries, resolve typed dependency closures and schedule artifact producers.
+- [ ] Generate IPKs and publish immutable feeds. Install staging and runtime closures into separately locked offline roots.
 
-**Exit gate** — one build yields disjoint binaries and two independently verified roots.
+**Exit gate** — synthetic fixtures prove closure isolation, invalidation, role-aware archives, two independent offline databases and cross-role artifact propagation. Failed publication retains the last complete snapshot.
 
-**Risk and rollback** — partial publication. If observed, select previous snapshot and discard scratch roots.
+## Phase 3 — Initial Linux package proof
 
-## Phase 3 — Expat proof of concept
+**Planned** · Requires Phase 2 acceptance. Expat precedes D-Bus.
 
-**Planned** · Requires Phase 2 acceptance. Deliver indexed Expat family.
+- [ ] Build Autotools Expat, publish runtime and development IPKs and stage expat-dev with its exact runtime.
+- [ ] Cross-build Meson D-Bus against staged Expat. Publish its split and install dbus into an empty qemuarm64 root, verifying automatic Expat and the absence of development files.
+- [ ] Record all [fourteen Linux acceptance checks](TESTING.md#qemuarm64-acceptance-record).
 
-- [ ] Build Expat.
-- [ ] Generate runtime and development IPKs.
-- [ ] Install expat-dev into staging.
-- [ ] Validate matching runtime installation.
+## Phase 4 — Multi-role proof of concept
 
-**Exit gate** — a request for expat-dev alone pulls its exact runtime and links a sample.
+**Planned** · Use the [zlib reference definition](ROLES-AND-INSTANCES.md#register-zlib-once).
 
-**Risk and rollback** — legacy prefix leakage. If observed, remove registration and inspect private payload.
+- [ ] Build zlib@primary and zlib@mcu in parallel using a verified MCU SDK and ABI.
+- [ ] Inspect separate IPKs and install zlib-dev into independent staging roots with native opkg.
+- [ ] Build and export MCU firmware, package it in a Linux firmware IPK and verify its checksum and ownership in a disposable Linux root.
 
-## Phase 4 — D-Bus dependency proof of concept
-
-**Planned** · Requires Phase 3 acceptance. Deliver qemuarm64 integration report.
-
-- [ ] Build D-Bus using opkg-installed Expat dependencies.
-- [ ] Generate D-Bus IPKs.
-- [ ] Install D-Bus into a clean target root.
-- [ ] Verify automatic Expat installation.
-
-**Exit gate** — all fourteen checks in Testing have recorded evidence.
-
-**Risk and rollback** — undeclared dependencies. If observed, revert D-Bus port and repeat Expat gate.
+**Exit gate** — real library and firmware evidence alongside the fixture tests. If the MCU SDK is unavailable, record real integration as pending and keep the fixture evidence available for subsequent independent work.
 
 ## Phase 5 — Generalize build classes
 

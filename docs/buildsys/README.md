@@ -4,17 +4,20 @@
 
 The goal is to make a build explainable from its inputs. Today a previously extracted library can silently satisfy configure. In the proposed system GNU Make builds the declared producers, Python splits each private install into IPKs and native opkg installs a recorded closure into each offline root. The same runtime archive reaches the compiler and the device. A developer can trace a file back to a package, revision and source tree.
 
+A platform can declare several processor roles. The proposed builder schedules a package instance for each requested platform, role and source combination. One zlib definition can supply Linux libraries through `zlib@primary` and MCU development files through `zlib@mcu`, with independent toolchains, IPKs and staging. For example, the proposed parallel command is `make -f Makefile.new APP_PLATFORM=bp -j8 zlib@primary zlib@mcu`. The `zlib` alias selects primary.
+
 ## Reading order
 
 1. [Existing builder](EXISTING-BUILDER.md) locates the current rules and pitfalls.
 2. [Architecture](ARCHITECTURE.md) defines initialization and rebuild boundaries.
-3. [Decisions](DECISIONS.md) separates commitments from experiments.
-4. [Package API](PACKAGE-API.md) shows how to register a producer.
-5. [IPK design](IPK-DESIGN.md) follows its output into two roots.
-6. [Migration](MIGRATION.md) maps commands and tracks ports.
-7. [Roadmap](ROADMAP.md) defines phase gates.
-8. [Testing](TESTING.md) gives the evidence required at each gate.
-9. [Codex handoff](CODEX-HANDOFF.md) starts a fresh engineering session.
+3. [Roles and instances](ROLES-AND-INSTANCES.md) walks through parallel zlib builds and firmware transfer.
+4. [Decisions](DECISIONS.md) separates commitments from experiments.
+5. [Package API](PACKAGE-API.md) shows how to register a producer.
+6. [IPK design](IPK-DESIGN.md) follows outputs into isolated installation roots.
+7. [Migration](MIGRATION.md) maps commands and tracks ports.
+8. [Roadmap](ROADMAP.md) defines phase gates.
+9. [Testing](TESTING.md) gives the evidence required at each gate.
+10. [Codex handoff](CODEX-HANDOFF.md) starts a fresh engineering session.
 
 ## Developer quick start
 
@@ -44,6 +47,8 @@ Run `make -f Makefile.new APP_PLATFORM=qemuarm64 check` to query GCC, verify the
 - Set `TOOLCHAIN_SYSROOT` to override the compiler's sysroot. Cross checks require an existing absolute directory distinct from the host root.
 
 ### Package development
+
+These examples and the subsequent package and image commands are proposed.
 
 ```bash
 make -f Makefile.new expat
@@ -85,7 +90,7 @@ make -f Makefile.new target-list
 ```bash
 make -f Makefile.new APP_PLATFORM=qemuarm64 expat
 make -f Makefile.new APP_PLATFORM=qemuarm64 dbus
-make -f Makefile.new PROFILE=minimal rootfs
+make -f Makefile.new APP_PLATFORM=qemuarm64 PROFILE=minimal rootfs
 make -f Makefile.new APP_PLATFORM=qemuarm64 dist
 ```
 

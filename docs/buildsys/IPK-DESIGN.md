@@ -1,10 +1,10 @@
 # Proposed IPK and offline installation design
 
-The unit of compilation is a source tree. The unit of installation is a versioned binary package. Build once per input identity, install privately and keep the payload intact while computing the split. See [existing trial](EXISTING-BUILDER.md) for the limited runtime baseline.
+The unit of compilation is a platform, role and source package instance. The unit of installation is a versioned binary package. Build once per input identity, install privately and keep the payload intact while computing the split. See [existing trial](EXISTING-BUILDER.md) for the limited runtime baseline.
 
 ```mermaid
 flowchart LR
-  A[Expat source] --> B[One private DESTDIR]
+  A["expat@primary"] --> B[One private DESTDIR]
   B --> C[expat]
   B --> D[expat-dev]
   B --> E[expat-staticdev]
@@ -43,18 +43,18 @@ flowchart TD
   E --> F[Installed versions and file owners]
 ```
 
-Register each binary against exactly one producer. Expand enabled options before graph checks. Resolve virtual names to a pinned provider per platform, reject ambiguity and check conflicts against the selected set. Walk build and host edges for cycles and report the complete path. Reject binary cycles initially pending solver tests. Make schedules producers for all possible selected runtime requirements before an install, including same-source siblings without adding self-build edges. Keep runtime edges separate from compile prerequisites. Compare opkg's installed result with the expected closure and reject unexpected substitutions.
+Use the [role-scoped producer registry](PACKAGE-API.md#dependency-resolution). Expand enabled options before graph checks and validate the selected closure. Reject binary cycles initially pending solver tests. Make schedules producers for all possible selected runtime requirements before an install, including same-source siblings without adding self-build edges. Keep runtime edges separate from compile prerequisites. Compare opkg's installed result with the expected closure and reject unexpected substitutions.
 
 For missing archives, schedule the producer even when a packaging stamp remains. Never let a solver reach out to a public feed. A changed development header, link library, native generator or selected build provider invalidates consumer configure. A runtime-only update with unchanged compile inputs requires root reconciliation and ABI validation. Extract DT_NEEDED and SONAME using cross readelf without executing target code. Compare with explicit dependencies and a small base allowlist. Report dlopen modules separately. For a SONAME break, require a new compatible provider or coordinated rebuild and prevent mixed generations.
 
 ## Native bootstrap gate
 
 1. Pin sibling opkg, libarchive, zlib and optionally libsolv revisions and record their CMake options. Inspect the exact checkout for solver selection, compression, download backend, intercepts and generated configuration. The current target rules cannot establish a native dependency list.
-2. In a clean host environment clear cross variables and target pkg-config paths. Build native zlib first, then gzip-capable libarchive and, if selected, native libsolv against that zlib. Install directly into the absolute build-v2/host prefix using the native compiler, CMake prefix search and private host pkg-config paths. Disable unneeded codecs, signing and network features where supported. Inspect configure logs for accidental optional dependencies and record required external programs.
+2. In a clean host environment clear cross variables and target pkg-config paths. Build native zlib first, then gzip-capable libarchive and, if selected, native libsolv against that zlib. Install directly into the absolute build-v2/host/<host-fingerprint> prefix using the native compiler, CMake prefix search and private host pkg-config paths. Disable unneeded codecs, signing and network features where supported. Inspect configure logs for accidental optional dependencies and record required external programs.
 3. Build native opkg against this prefix without any target stage. Prefer the internal solver only if available and it passes exact-version, provider, conflict and upgrade tests. Otherwise pin libsolv. Inspect the cache, link command, ELF interpreter and linked libraries. Static linkage may hide the solver from dynamic dependency listings.
 4. Invoke host/bin/opkg by absolute path. Scope PATH and native library lookup to the wrapper. Record version, help output and feature probes. Permit a system binary only with a matched tested fingerprint. No bootstrap component may require an IPK install. Cross-built opkg remains an optional profile package.
 
-**Unverified interface.** No project opkg source or executable was available for this audit. Before adopting the following syntax inspect that revision's argument parser and run a disposable two-package test. Check -f, -o, update, list-installed, file transport, status paths, dependency operators and scripts. Reject any implementation that writes outside controlled directories. Do not assume offline mode prevents script execution.
+**Pending confinement gate.** The sibling opkg at `6a3ce19` has `-f` and `-o` in its argument table. A preexisting `tool/bin/opkg` is available. Treat its provenance and the following transaction behavior as unverified until the Phase 1D bootstrap and disposable two-package test. Check -f, -o, update, list-installed, file transport, status paths, dependency operators and scripts. Reject any implementation that writes outside controlled directories. Do not assume offline mode prevents script execution.
 
 ```bash
 "$HOST_DIR/bin/opkg" --version
@@ -79,7 +79,7 @@ Description: Expat development files
 Depends: expat (= 2.9.0-r7)
 ```
 
-Emit checked Provides and Conflicts as needed. Store license, input digest, source revision, configuration, ABI, payload hashes and dependencies alongside the artifact. Restrict the initial trusted local feed to one platform and ABI generation. Register arch all 1 and arch qemuarm64 10 for the example. A platform label alone cannot encode compiler compatibility.
+Emit checked Provides and Conflicts as needed. Store license, input digest, source revision, configuration, ABI, payload hashes and dependencies alongside the artifact. Restrict every feed to one platform, role and ABI. The example uses the historical platform label for readability. Adopt the role and ABI allowlist below before serving role packages.
 
 ```text
 feed/
@@ -93,9 +93,9 @@ feed/
 
 Treat this view as an immutable generation. Under a per-feed writer lock, merge completed source sets into the latest manifest, replacing the entire prior split of each changed producer. Verify checksums, add Filename, Size and SHA256sum to control stanzas, sort by package and version and generate both indexes from the same bytes. Validate field spelling with the pinned client. Rename the completed directory and atomically switch a current pointer. Pin the resolved generation for each reader until its transaction ends. Collect old snapshots only after pins expire. Reject a changed checksum under an existing identity. Repair a corrupted cache from verified artifacts or regenerate it.
 
-**Local edit policy.** Keep a persistent locked release ledger per source, upstream version and ABI. Hash source bytes including dirty changes, patches, options, tools, dependency content and split rules before assigning a revision. Reuse the current revision for identical inputs. For a changed input at the same upstream version allocate the next integer above every published release, even on a revert. Apply it to all siblings and regenerate exact dependencies. Record the mapping in the build lockfile for reproducible replay. Recover the high-water mark from publication records after cleanup or refuse to publish. Test r9 → r10 ordering with the actual solver. Never rely on overwriting equal-version archives. An upstream downgrade requires an explicit fresh root or reviewed version policy.
+**Local edit policy.** Keep a persistent locked release ledger per platform, role, ABI, source and upstream version. Hash source bytes including dirty changes, patches, options, tools, dependency content and split rules before assigning a revision. Reuse the current revision for identical inputs. For a changed input at the same upstream version allocate the next integer above every published release, even on a revert. Apply it to all siblings and regenerate exact dependencies. Record the mapping in the build lockfile for reproducible replay. Recover the high-water mark from publication records after cleanup or refuse to publish. Test r9 → r10 ordering with the actual solver. Never rely on overwriting equal-version archives. An upstream downgrade requires an explicit fresh root or reviewed version policy.
 
-## Two offline roots
+## Offline installation roots
 
 ```mermaid
 flowchart TD
@@ -105,11 +105,61 @@ flowchart TD
   T --> B[Profile root and independent database]
 ```
 
-Generate one configuration per root with a local source such as `src/gz local file:///absolute/snapshot`, destination / and only approved architectures. Validate file URI handling and whether configuration paths are automatically prefixed. Require separate status, info, list cache, temp and lock locations, aiming for &lt;root&gt;/var/lib/opkg/{status,info,lists}. Trace real writes in a sandbox with host configuration read-only. Fail if either root touches the other or host state.
+Generate one configuration per root with a local source such as `src/gz local file:///absolute/snapshot`, destination / and only approved architectures. Validate file URI handling and whether configuration paths are automatically prefixed. Require separate status, info, list cache, temp and lock locations, aiming for &lt;root&gt;/var/lib/opkg/{status,info,lists}. Trace real writes in a sandbox with host configuration read-only. Fail if a root touches another root or host state.
 
 Prefer a fresh per-consumer staging root initially. Seed only the SDK base needed for compilation and install the declared binary closure. A shared mutable sysroot is cheaper but can mask missing dependencies. Later cache immutable roots by identical closure digest. Use a coherent sysroot for compiler and linker including startup objects. Set PKG_CONFIG_SYSROOT_DIR to that root, restrict PKG_CONFIG_LIBDIR to its target metadata directories and clear PKG_CONFIG_PATH. Check for double prefixes. Set CMAKE_SYSROOT and CMAKE_FIND_ROOT_PATH, restrict library, include and package search to the root and resolve programs on the host. Set Meson cross binaries and disable execution probes without an explicit emulator. Reject embedded build paths in .pc, CMake imports and RPATH.
 
 Lock each writable root across update, solve, install and verification. For reproducible builds reconstruct from empty when selection changes. For development upgrades clone a consistent root, refresh lists, upgrade matching siblings together, verify removed files and compare with a fresh closure. Refuse removal with live reverse dependencies. Preserve edited conffiles and report pending merges. Discard failed clones. Block maintainer scripts and intercepts initially, isolate execution even on binfmt-enabled hosts and defer reviewed actions to idempotent first-boot services. Never run target binaries during installation.
+
+## Role feeds and zlib splits
+
+| Instance | Binary | Files under /usr | Dependency |
+|---|---|---|---|
+| zlib@primary | zlib | lib/libz.so.1 and versioned shared object | Role runtime ABI |
+| zlib@primary | zlib-dev | include/zlib.h, include/zconf.h, lib/libz.so, lib/pkgconfig/zlib.pc | Exact same-release zlib |
+| zlib@primary | zlib-staticdev | lib/libz.a | Exact same-release zlib-dev |
+| zlib@mcu | zlib-dev | include/zlib.h, include/zconf.h, lib/libz.a | No separate runtime IPK |
+
+Role-specific explicit file maps override split defaults. The MCU build provides a development archive while Linux firmware packaging uses a separate primary IPK for MCU data at /lib/firmware/sensor-fw.bin. Record that archive's imported MCU artifact hash and Linux file owner. See the [firmware recipe](ROLES-AND-INSTANCES.md#include-mcu-firmware-in-a-linux-rootfs).
+
+```mermaid
+flowchart LR
+  L["zlib@primary"] --> P[Primary IPKs]
+  M["zlib@mcu"] --> Q[MCU development IPK]
+  P --> F[Pinned primary feed]
+  Q --> G[Pinned MCU feed]
+  F --> A[Native opkg primary transaction]
+  G --> B[Native opkg MCU transaction]
+  A --> S[Linux staging and database]
+  A --> T[Linux runtime root and separate database]
+  B --> U[MCU staging and database]
+```
+
+```text
+bp/primary/<abi-primary>/feed/<generation>/
+    Packages
+    Packages.gz
+    zlib_1.3.2-r1_bp-primary-<abi-token>.ipk
+    zlib-dev_1.3.2-r1_bp-primary-<abi-token>.ipk
+    zlib-staticdev_1.3.2-r1_bp-primary-<abi-token>.ipk
+bp/mcu/<abi-mcu>/feed/<generation>/
+    Packages
+    Packages.gz
+    zlib-dev_1.3.2-r1_bp-mcu-<abi-token>.ipk
+```
+
+Use a validated architecture token derived from platform, role and ABI. The names above are provisional. Validate token grammar and archive naming against pinned opkg. If using shortened tokens, check for collisions and verify the complete ABI in the manifest before transactions. Generate a per-root allowlist containing the role architecture and only approved portable data classes. Even an `all` package enters a root through a compatible, policy-approved feed and manifest. Refuse wrong-role or ABI archives before invoking opkg. Pin feed snapshots and forbid unrelated repositories, force flags and implicit architecture fallback.
+
+These conceptual commands use separate configurations, feed snapshots and freshly allocated offline roots. The wrapper must lock and verify each transaction as described above.
+
+```bash
+"$HOST_DIR/bin/opkg" -f primary.conf -o "$PRIMARY_STAGING" update
+"$HOST_DIR/bin/opkg" -f primary.conf -o "$PRIMARY_STAGING" install zlib-dev zlib-staticdev
+"$HOST_DIR/bin/opkg" -f mcu.conf -o "$MCU_STAGING" update
+"$HOST_DIR/bin/opkg" -f mcu.conf -o "$MCU_STAGING" install zlib-dev
+```
+
+Both roots resolve zlib-dev through their own feed and keep independent package databases. MCU staging requires native opkg only. A staging-only role rejects runtime installation before starting a transaction.
 
 ## First vertical slice
 

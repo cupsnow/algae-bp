@@ -31,10 +31,20 @@ builder/build-ipk.py accepts only the two trusted archives. It extracts with the
 | 2175–2211 | libsolv_DEP adds zlib and CMake gets explicit include and lib/libz.so paths. |
 | 2215–2250 | opkg_DEP adds libarchive and libsolv. Static libopkg is requested, curl, GPGME and XZ disabled. Processor uses the bp variable. opkg_install writes architecture and intercept settings. No explicit solver selection here proves the resulting backend. |
 
-The sibling projects and a host opkg executable were absent. Native closure, executable version, offline flags and actual solver remain unverified. [Bootstrap experiments](IPK-DESIGN.md) must precede integration.
+The sibling projects and a host opkg executable were absent during the original audit. The Phase 1 checkout has a sibling opkg tree at `6a3ce19` and a preexisting `tool/bin/opkg`. Native closure, executable version, offline flags and actual solver remain unverified. [Bootstrap experiments](IPK-DESIGN.md) must precede integration.
 
 ## Images and high-risk boundaries
 
 Makefile:4263–4356 defines ext4 and FAT helpers. dist_rootfs_phase1 installs BusyBox before standalone commands. Phase 2 copies toolchain and prebuilt/common and platform files with overwrite risk. dist dispatches to dist-qemuarm64 (4371–4449, including initramfs work) or dist-bp (4450–4657, DTB, overlays, SD/eMMC boot files and genimage). Compare linux-qemuarm64.config, ubootenv-qemuarm64.txt, linux-bp.config, builder/genimage_bp.cfg and builder/run_qemu.sh with docs/qemuarm64-devlog.md. Keep device operations in builder/dd_rootfs.sh and builder/sd2.py outside automated tests.
 
 memo_git uses atfa_DIR at 4683 although atf_DIR is defined at 276. distclean at 4695 removes even the shared ../build by default. Never use it to reset migration fixtures.
+
+## Phase 1 branch audit
+
+At `dfeb35e1` Makefile.new includes the standalone core configuration, platform, toolchain, checks and help files. The prototype defaults to bp, derives APP_BUILD, and has no package registry. The existing tests exercise that prototype. The roles interface is documented in [Roles and instances](ROLES-AND-INSTANCES.md).
+
+Legacy zlib builds out of tree at `../build/zlib-$(APP_BUILD)`. Its configure command supplies CROSS_PREFIX and platform-specific CFLAGS and configure arguments, but an existing configure.log is an order-only prerequisite of build and install. Because bp and qemuarm64 both derive aarch64, they can reuse that writable directory and its configuration. zlib_install writes to BUILD_SYSROOT and may remove pkg-config metadata. DEF_DESTDEP provides archive-based installation with a platform archive name. Overriding zlib_BUILDDIR can separate a particular invocation, while dependency and freshness tracking remain keyed by legacy goals.
+
+Legacy U-Boot already needs several configurations in one board build. It recursively substitutes bp-r5, bp-a53 and bp-a53-emmc as APP_PLATFORM values. Some native helpers similarly recurse with ub20, for example genimage. These are useful migration inputs for product roles and native host tools.
+
+The inspected sibling zlib 1.3.2 has configure, Makefile.in and CMake support. Inspecting the static and shared targets established the source lists and install layout used in the proposed example. It did not establish that any MCU SDK can compile, link or execute the proposed firmware. See [zlib integration gates](TESTING.md#role-and-instance-regressions).

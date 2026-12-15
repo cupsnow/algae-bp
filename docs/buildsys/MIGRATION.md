@@ -27,14 +27,22 @@ Keep both builders usable from one source layout, with independent outputs. Neve
 
 **Default change planned.** The legacy builder and current Phase 1 prototype default to bp. In the revised design, commands without a platform default to native ub20 when no site or environment selection exists. For every board command above, carry the intended APP_PLATFORM on both sides, including rows showing only goal names. Audit CI, wrappers and recursive calls before changing defaults.
 
-Remove APP_BUILD from v2 site files and scripts. Replace architecture-based output paths with platform and role paths. Move compiler settings into [named toolchains](ARCHITECTURE.md#named-toolchains). Keep the old Makefile unchanged.
+Remove APP_BUILD from v2 site files and scripts. Replace architecture-based output paths with platform and role paths. Move compiler settings into [named toolchains](ARCHITECTURE.md#named-toolchains-and-flat-roles). Keep the old Makefile unchanged.
 
 Accept APP_PLATFORM, APP_ATTR feature tokens, primary cross CROSS_COMPILE and V. Map PKGDIR2 to SOURCE_DIR (parent by default) and reviewed package_DIR overrides to S_SOURCE_DIR. Honor trusted site.mk paths after validation. Warn on unknown feature tokens and reject inconsistent compiler tuples. Replace BUILD_SYSROOT with a generated consumer STAGING_DIR and refuse legacy DESTDIR injection. Implement aliases as phony prerequisites and warn when semantics differ. Do not silently redirect scripts that expect tar archives.
+
+## Port packages to roles
+
+- Omit ROLES for ordinary primary-only packages, such as Expat. Existing unqualified v2 package and lifecycle aliases select primary.
+- Replace the historical singular package toolchain selector with `<PKG>_ROLES := mcu` for an auxiliary-only package. Request the explicit role and obtain its toolchain from the platform. Express Linux consumption of its firmware through an artifact edge.
+- Keep one definition for libraries such as zlib. Add role-specific classes, options and binary splits. Translate zlib's legacy out-of-tree configure, CROSS_PREFIX and empty prefix to isolated Linux configure and private /usr install. Keep pkg-config in the Linux development IPK. Validate the generic MCU archive separately using [the zlib recipe](ROLES-AND-INSTANCES.md#register-zlib-once).
+- Review recursive product substitutions such as the U-Boot `bp-r5`, `bp-a53` and `bp-a53-emmc` builds. Express processor differences as roles after verifying SDK and ABI, and keep boot media or image variants in product configuration. Preserve distinct writable trees for differing configurations and connect boot stages through manifest-pinned artifact edges. Move native helper recursion such as genimage under the host context.
+- Measure old and new outputs separately. Keep legacy archive consumers on legacy commands until a corresponding migration gate passes.
 
 ## Port procedure
 
 1. Capture legacy source revision, patches, options, dependency archive manifests, install prefix and enabled platform features in an isolated workspace. Record which paths come from the base.
-2. Classify each dependency as native, build binary or runtime. Port prerequisites first. Translate special configuration into small hooks. Convert empty-prefix layouts to /usr deliberately and audit loader, service and pkg-config paths.
+2. Classify each dependency as native, build binary, runtime or artifact. Port prerequisites first. Translate special configuration into small hooks. Convert empty-prefix layouts to /usr deliberately and audit loader, service and pkg-config paths.
 3. Register one source, build in a fresh generation and inspect every split. Test from a minimal staging root with no legacy path access. Compare installed bytes, SONAME, permissions and configuration with the reference. Explain expected differences in the review.
 4. Run a repeat, local edit, upgrade and failed install. Attach evidence by platform, update the row below and add the profile entry only after acceptance. Roll back by reverting that isolated registration/profile change and selecting the previous feed and image together. Keep external sources intact.
 
@@ -61,7 +69,7 @@ Rows derive from literal _BUILDDIR declarations and DEF_DESTDEP or SIMPLE_APP2 r
 | e2fsprogs | autotools | utilinux | pending | untested |
 | mmcutils | make | — | pending | untested |
 | libgpiod | generic | — | pending | untested |
-| zlib | generic | — | pending | untested |
+| zlib | make (primary), generic (MCU draft) | — | pending | untested |
 | lzo | generic | — | pending | untested |
 | tar | generic | — | pending | untested |
 | mtdutils | generic | zlib acl lzo e2fsprogs openssl | pending | untested |
@@ -145,6 +153,6 @@ Rows derive from literal _BUILDDIR declarations and DEF_DESTDEP or SIMPLE_APP2 r
 
 ## Ordering and transition
 
-After the Expat and D-Bus gate, port foundational libraries and compression first (attr before acl, zlib before OpenSSL and libsolv). Bring up ncursesw before utilinux, then e2fsprogs and mtdutils. Port system utilities and networking after their prerequisites, including libnl before iw. Move graphics and multimedia after libdrm and codec dependencies, then applications such as tester1. Check extra recipes such as curl, socat and iperf separately. Treat MCU projects and external build integrations as explicit scope reviews. Keep BSP and board images last.
+After the Expat and D-Bus gate, prove multi-role zlib, then port the remaining foundational libraries and compression packages (attr before acl, zlib before OpenSSL and libsolv). Bring up ncursesw before utilinux, then e2fsprogs and mtdutils. Port system utilities and networking after their prerequisites, including libnl before iw. Move graphics and multimedia after libdrm and codec dependencies, then applications such as tester1. Check extra recipes such as curl, socat and iperf separately. Treat MCU projects and external build integrations as explicit scope reviews. Keep BSP and board images last.
 
 Require clean QEMU and hardware reports plus a compatibility log for site overrides and CI before switching the default. Tag the last known-good legacy revision and retain a tested legacy entry and images for rollback. Document the rollback owner and support period at cutover. Remove old rules in a separate reviewed change after the window closes.

@@ -12,6 +12,22 @@ Planned for the revised design. Use an empty environment with no site file unles
 - Use fake Linux and bare-metal compilers. Missing MCU tools must leave primary checks usable. Requesting MCU work must diagnose its missing compiler. Reject a Linux tuple for a bare-metal role and vice versa.
 - Run both roles and a native helper in parallel. Inspect captured arguments for leaked compiler, sysroot or linker settings. Changing an MCU prefix must leave unrelated Linux and host fingerprints unchanged.
 
+## Role and instance regressions
+
+These are proposed gates. Use synthetic sources and fake compiler wrappers for framework coverage. Capture argv, environment, writable paths and stamp and manifest digests. Keep SDK and hardware checks in separate integration jobs so a missing MCU SDK leaves primary fixtures usable.
+
+| Area | Required observations |
+|---|---|
+| Role registration | Implicit and explicit primary agree. Explicit auxiliary and several auxiliary roles register. Distinguish unknown role, known but unavailable platform role, and unsupported package role. Empty intersections leave unrelated builds usable |
+| Instances and options | Register zlib@primary and zlib@mcu separately and together from one source. Verify independent configuration, paths, tool environments and stamps. Test additive flags, explicitly empty replacement, command-line/site/environment precedence and conflicting override diagnostics |
+| Dependency lookup | Linux application resolves zlib-dev@primary. MCU firmware resolves zlib-dev@mcu. Remove the MCU producer and verify a qualified failure even with a valid primary build. Test duplicate and virtual providers, explicit artifact imports, missing exports and a cross-role cycle |
+| IPKs and databases | Produce Linux runtime, development and static development IPKs plus MCU development IPK. Install into distinct offline roots, inspect headers and libraries, assert independent databases and reject a foreign architecture or full ABI mismatch. Trace child execution and require zero target binaries |
+| Concurrent work | Build both zlib instances and a native helper under -j and in concurrent invocations. Check argv, sysroot and pkg-config isolation, no overlapping instance writable paths, jobserver tokens, feed publication and opkg locking |
+| Incremental work | Rebuild primary and MCU individually. Change common source, one role compiler and one role configuration separately. Verify downstream consumers and cross-role artifact changes. Clean one instance and prove the other's outputs and published generations survive. Try symlink and ownership escapes |
+| Firmware end to end | Build MCU zlib, stage zlib-dev, link sensor-fw, export and hash its firmware, publish the primary Linux IPK, install to a disposable Linux root and check checksum and ownership at /lib/firmware/sensor-fw.bin |
+
+For real zlib validation inspect shared symlinks and static archive contents, then compile a Linux consumer against its standalone staging root. For MCU, inspect ELF attributes and undefined symbols with the pinned SDK, link against verified startup and linker inputs and record allocator and memory use. Exercise a streaming round trip on appropriate hardware or a verified simulator separately. See [the worked example](ROLES-AND-INSTANCES.md).
+
 ## Fast unit and fixture gates
 
 | Exercise | Required observation |
@@ -72,7 +88,7 @@ Use a new ABI generation. Set APP_PLATFORM=qemuarm64 on every project command. C
 - [ ] Verify incremental rebuild behavior.
 - [ ] Verify the original Makefile remains operational.
 
-Use expat-ipk before expat-install-staging, then dbus-ipk and dbus-install-target. Assert exact versions in status and inspect the daemon with cross readelf -d. Verify the Meson log locates Expat only inside the declared root. Compare target paths to the runtime allowlist, including absence of .pc, headers, .a and linker-only symlinks. Repeat, edit the source fixture without changing upstream version, verify a newer release, updated consumer staging and no unrelated rebuild. The [artifact diagram](IPK-DESIGN.md) defines expected ordering.
+Use expat@primary-ipk before expat@primary-install-staging, then dbus@primary-ipk and dbus@primary-install-target. Assert exact versions in status and inspect the daemon with cross readelf -d. Verify the Meson log locates Expat only inside the declared root. Compare target paths to the runtime allowlist, including absence of .pc, headers, .a and linker-only symlinks. Repeat, edit the source fixture without changing upstream version, verify a newer release, updated consumer staging and no unrelated rebuild. The [artifact diagram](IPK-DESIGN.md) defines expected ordering.
 
 ## Regression and CI proposal
 

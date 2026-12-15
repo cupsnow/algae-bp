@@ -2,20 +2,21 @@
 
 GNU Make owns one dependency graph. Bash handles short, checked shell steps. Python handles structured metadata, paths, archive processing and validation. Borrow Buildroot's small package files, OpenWrt's binary splits and OpenEmbedded's separation of native and target tools without requiring those systems.
 
+See [Roles and instances](ROLES-AND-INSTANCES.md) for the zlib walkthrough and [Package API](PACKAGE-API.md) for registration and dependency rules.
+
 ```mermaid
 flowchart LR
-  E[Makefile.new] --> C[Platform and configuration]
-  C --> R[Class and package registry]
-  R --> G[Make rule graph]
-  G --> H[Native tools]
-  G --> D[Private target installs]
-  D --> P[Python splitter and IPK writer]
-  P --> F[Local feed]
-  H --> O[Native opkg]
-  F --> O
-  O --> S[Staging for consumers]
-  O --> T[Profile root]
-  T --> I[Images]
+  P[Platform] --> R[Primary role]
+  P --> M[Auxiliary role]
+  P --> I[Product image policy]
+  R --> A[AArch64 Linux toolchain]
+  M --> U[Auxiliary SDK]
+  R --> G[Primary instances]
+  M --> F[Auxiliary instances]
+  G --> I
+  F -->|declared artifact| G
+  H[Native host context] -->|host tools| G
+  H -->|host tools| F
 ```
 
 ## Source layout and initialization
@@ -49,6 +50,9 @@ buildsys/
         feed.mk
         opkg.mk
         split-package.py
+    toolchains/
+        aarch64.mk
+        arm-none-eabi.mk
     platforms/
         bp.mk
         qemuarm64.mk
@@ -89,70 +93,90 @@ Resolve APP_PLATFORM from command line, trusted site defaults and environment us
 
 Native and cross builds share the same package definitions, lifecycle, dependency scheduling and private installation. For ub20 leave architecture and toolchain unset. Let upstream choose its native tools. Omit framework-injected compiler prefixes, target sysroot flags, Autotools `--host`, CMake toolchain files and Meson cross files. Preserve intentional native tool overrides. A native check can identify the selected host compiler and ABI without making GCC a package default. Keep ub20 products separate from internal bootstrap tools under `build-v2/host`.
 
-### Named toolchains
+### Named toolchains and flat roles
 
-The following variable names are **proposed**. A platform assigns a toolchain to each build role. A reusable toolchain definition carries its expected architecture, target environment and SDK settings. A prefix such as ARM identifies a configuration, so use distinct names when two SDKs target different ABIs on the same CPU family.
+A role names an execution context. The platform declares primary and any auxiliaries, role-to-toolchain mappings, ABI flags, SDK and linker settings, and capabilities for development staging, runtime installation, rootfs and artifact production. Derive capabilities from the declared environment. For example, a bare-metal role can support static libraries, development IPKs and firmware exports with only a staging root. The primary Linux role can also support shared libraries and rootfs installation.
 
 ```makefile
-# Shared definitions, with local paths supplied by trusted site settings
+# buildsys/toolchains/aarch64.mk
 AARCH64_ARCH := aarch64
 AARCH64_TARGET_OS := linux
 AARCH64_TOOLCHAIN_PATH ?= $(BUILDSYS_ROOT)/tool/gcc-aarch64
 AARCH64_CROSS_COMPILE ?= aarch64-linux-gnu-
 
-# Illustrative bare-metal SDK only. Confirm the actual MCU and ABI first.
-ARM_ARCH := arm
-ARM_TARGET_OS := baremetal
-ARM_CROSS_COMPILE ?= arm-none-eabi-
+# buildsys/toolchains/arm-none-eabi.mk (illustrative SDK)
+ARM_NONE_EABI_ARCH := arm
+ARM_NONE_EABI_TARGET_OS := baremetal
+ARM_NONE_EABI_TOOLCHAIN_PATH ?= $(BUILDSYS_ROOT)/tool/gcc-arm
+ARM_NONE_EABI_CROSS_COMPILE ?= arm-none-eabi-
 
-# platforms/bp.mk
-PRIMARY_TOOLCHAIN := AARCH64
-MCU_TOOLCHAIN := ARM
+# buildsys/platforms/bp.mk (illustrative MCU mapping)
+PLATFORM_ROLES := primary mcu
+ROLE_primary_TOOLCHAIN := AARCH64
+ROLE_mcu_TOOLCHAIN := ARM_NONE_EABI
 
-# platforms/qemuarm64.mk selects only PRIMARY_TOOLCHAIN := AARCH64.
-# platforms/ub20.mk leaves both selectors unset.
+# buildsys/platforms/qemuarm64.mk
+PLATFORM_ROLES := primary
+ROLE_primary_TOOLCHAIN := AARCH64
+
+# buildsys/platforms/ub20.mk
+PLATFORM_ROLES := primary
+# Implicit native compiler.
 ```
 
-Ordinary board packages inherit the primary selection. A firmware recipe opts into the MCU role. Resolve the selected prefix, compiler flags and sysroot privately for that recipe. Never export them globally or let them propagate to native prerequisites. Scope a generic CROSS_COMPILE override to the primary cross role. Use named overrides for auxiliary roles. Reject undeclared roles and missing required toolchains with the platform, role and expected compiler in the diagnostic.
+The AArch64 path and executable convention exist in the checkout. The ARM path also occurs in legacy tool discovery, which does not establish a bare-metal SDK there. The legacy BeaglePlay U-Boot recursion mentions R5 and A53 configurations. Verify the intended auxiliary execution environment, toolchain tuple, CPU, SDK and linker ABI before adopting the example.
 
-Keep help, config and list probe-free. Check the primary toolchain by default and defer auxiliary probes until selected. Linux checks validate a Linux tuple, sysroot and link. A bare-metal probe needs its own tuple and compile test, with board-specific link validation when startup files and a linker script are available. Never require a Linux sysroot for MCU firmware. Treat firmware as a separate artifact that a board package can install as data.
+```makefile
+# Hypothetical platform sharing one SDK across two auxiliary processors
+PLATFORM_ROLES := primary mcu0 mcu1
+ROLE_primary_TOOLCHAIN := AARCH64
+ROLE_mcu0_TOOLCHAIN := ARM_NONE_EABI
+ROLE_mcu1_TOOLCHAIN := ARM_NONE_EABI
+ROLE_mcu0_CFLAGS := -mcpu=cortex-m4 -mthumb
+ROLE_mcu1_CFLAGS := -mcpu=cortex-m7 -mthumb
+```
 
-### Output reuse
+The shared compiler still produces different objects under these CPU settings. Role identities and their ABI fingerprints stay independent. Keep the registry flat and probe only requested roles. Help, config and list report declarations without probing. Linux checks validate tuple, sysroot and linking. Bare-metal checks use an SDK-specific tuple, object ABI and compile check, adding a link test when startup files and a linker script are available.
 
-Partition products by platform and role, then validate ABI and configuration fingerprints within each partition. Include toolchain identity, source inputs, features and dependency closure in reuse decisions. Default to separate builds even when bp and qemuarm64 both select AARCH64. Any later cross-platform cache must prove identical inputs. Never share mutable work directories or staging roots based on CPU name.
+### Configuration precedence
+
+Resolve an input in descending priority from command line, trusted site assignments, allowlisted environment, declared defaults. Use normal Make origin semantics without `-e`. Keep site files trusted and defer expansion of compiler probes until use. Apply field-specific defaults from package, role and toolchain as defined by the [package API](PACKAGE-API.md#variable-resolution). Compose toolchain, role and effective package flags in that order, with framework-owned sysroot and search controls enforced separately.
+
+Scope generic CROSS_COMPILE and legacy generic SDK path/sysroot compatibility knobs to the primary cross role. Named toolchain inputs apply to every role selecting that definition unless a schema-approved role override supplies the field. A primary generic override is applied after named defaults and affects primary only, even for a shared toolchain. Where two explicit aliases at the same precedence set the same effective field differently, fail with their origins. Higher-priority explicit inputs win over lower-priority defaults. Reject contradictory explicit architecture, tuple, compiler or ABI settings even across distinct fields. Native product and bootstrap contexts accept intentional native tools through their own scoped configuration.
 
 ## Output ownership
 
 ```text
 build-v2/
-    host/
-        bin/
-            opkg
-        lib/
-        include/
-    qemuarm64/
-        build/
-        destdir/
-        feed/
-        staging/
-        target/
-        manifests/
-        logs/
-        images/
+    host/<host-fingerprint>/
+        bin/ lib/ include/ build/ manifests/
     bp/
-        build/
-        destdir/
-        feed/
-        staging/
-        target/
-        manifests/
-        logs/
-        images/
+        primary/<abi>/
+            build/zlib/<input-key>/
+            destdir/zlib/<input-key>/
+            staging/<consumer>/<closure-key>/
+            target/<profile>/<generation>/
+            feed/<generation>/
+            manifests/ logs/
+        mcu/<abi>/
+            build/zlib/<input-key>/
+            destdir/zlib/<input-key>/
+            staging/<consumer>/<closure-key>/
+            feed/<generation>/
+            artifacts/sensor-fw/<input-key>/
+            manifests/ logs/
+        images/<generation>/
+    qemuarm64/primary/<abi>/
+        build/ destdir/ staging/ target/ feed/ manifests/ logs/
+    ub20/primary/<abi>/
+        build/ destdir/ staging/ target/ feed/ manifests/ logs/
 ```
 
-Host bin, lib and include hold native tools keyed by host tuple and bootstrap fingerprint. Within each platform reserve a separate generation per ABI (insert a digest directory below the platform when retaining several). Record tuple, CPU features, float ABI, endianness, libc, loader, SDK digest and ABI-affecting options. Refuse an incompatible active tree even if the package architecture string matches.
+Use toolchain identity, tuple, CPU, float ABI, endianness, libc, loader and relevant SDK and options to calculate the role ABI fingerprint. Within each role and ABI, physical build keys additionally include source bytes, features, recipe and class changes, configuration, dependency content and relevant environment. Mutable source snapshots, logs, stamps and private installs belong to the keyed instance. Source snapshots may share immutable bytes. Default to separate platform builds even with the same SDK. Reuse an immutable result only when compatibility and all relevant inputs match.
 
-Within a generation, build/&lt;source&gt; holds writable copies and objects, destdir/&lt;source&gt; is a fresh private install, feed holds indexed archives, staging holds consumer roots and target holds profile roots. manifests records provenance, ownership and root snapshots. logs separates source and stage output. images contains only finalized artifacts and checksums. Never reuse ../build or legacy destdir. Hold a generation lock against cleanup. Validate canonical paths and a framework ownership marker, reject symlink escapes, empty paths, roots, shared directories and source trees. Package clean removes only its own scratch and stamps. Collect unreferenced generations separately after readers finish.
+Consumer roots and their package databases are independent. Reuse a pinned immutable staging generation only if the SDK base and full dependency closure match. Image generations reference finalized primary root and auxiliary artifacts by manifest. Never use the legacy build or staging tree as a fallback.
+
+Use generation pins and locks to synchronize readers, writers and cleanup. Lock an instance lifecycle against other invocations of the same key and serialize feed promotion and opkg writes per namespace or root. Clean only the selected instance's owned scratch and stamps under canonical paths and an ownership marker. Reject empty paths, symlink escapes, source trees and shared directories. Garbage-collect unreferenced immutable outputs separately after pins expire.
 
 ## Lifecycle and freshness
 
@@ -161,12 +185,13 @@ flowchart TD
   A[prepare] --> B[patch] --> C[resolve-build-dependencies]
   C --> D[install-staging-dependencies] --> E[configure]
   E --> F[compile] --> G[install-private-destdir]
+  F --> X[Publish declared artifacts]
   G --> H[split-packages] --> I[generate-ipks] --> J[update-feed]
   J --> K[install-staging]
   J --> L[install-target]
 ```
 
-Resolve graph edges before execution. The resolve stage verifies the selected producer artifacts and records their digests. Independent producers may run while a consumer prepares. Configure waits for its own installed closure. Either final install is demand-driven. A plain package build ends at feed publication.
+Resolve graph edges before execution. The resolve stage verifies the selected producer artifacts and records their digests. Independent producers may run while a consumer prepares. Configure waits for its own installed closure. Either final install is demand-driven. A plain instance goal ends at feed publication plus publication of declared artifacts. Required staging for its own build is implicit. Developer staging and runtime installation are explicit.
 
 | Earliest invalid stage | Input or event | Recovery |
 |---|---|---|
@@ -183,6 +208,23 @@ Compute canonical input manifests on every invocation, update files only on cont
 
 Use fail-fast recipes, pipefail for logged pipelines and preserve the failing exit code. Report platform, package, stage, log and retry command. Discard interrupted temporary installs, quarantine damaged databases and retain last good published generations. Never stamp a failed stage.
 
+```mermaid
+flowchart LR
+  C[Common source edit] --> L["zlib@primary"]
+  C --> M["zlib@mcu"]
+  P[Primary compiler or options change] --> L
+  A[MCU compiler or options change] --> M
+  L -->|changed build inputs| D["linux-app@primary"]
+  M -->|changed build inputs| F["sensor-fw@mcu"]
+  S[Firmware source edit] --> F
+  F -->|changed export checksum| X["sensor-firmware@primary"]
+  H[Host generator change] -->|declared consumers| F
+```
+
+Common package settings affect every instance that inherits them. Role-only settings affect that role and the consumers reached by changed content. Application edits affect the application and its downstream consumers. Clean, rebuild and reconfigure operate on the selected instance while other roles retain their stamps. Chain stage manifests and pin feed snapshots as described above.
+
 ## Parallel execution
 
-Use the parent jobserver and recursive `+$(MAKE)`. Project recursion must specify `-f Makefile.new`. Upstream Make receives its own directory and Makefile. Avoid shell loops that hide prerequisites. Use jobserver-aware backends where verified, otherwise bound nested tools to one worker or an explicit coordinated budget. Serialize writers per source, feed and root across independent invocations. Finish producer work before locking a root. Pin a feed snapshot and release its writer lock before installation. See [IPK design](IPK-DESIGN.md).
+Use the parent jobserver and recursive `+$(MAKE)`. Project recursion must specify `-f Makefile.new`. Upstream Make receives its own directory and Makefile. Avoid shell loops that hide prerequisites. Use jobserver-aware backends where verified, otherwise bound nested tools to one worker or an explicit coordinated budget. Serialize writers per instance, feed and root across independent invocations. Finish producer work before locking a root. Pin a feed snapshot and release its writer lock before installation. See [IPK design](IPK-DESIGN.md).
+
+GNU Make target-specific values normally propagate to prerequisites. A shared prerequisite can inherit the first caller’s context under parallel scheduling. Emit qualified prerequisites and bind compiler values privately to the real recipe targets, with explicit environments for child processes. Never switch role by exporting global compiler or pkg-config state.

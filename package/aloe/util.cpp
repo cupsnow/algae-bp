@@ -471,3 +471,34 @@ uint32_t aloe_fourcc_val(const char *str) {
 	return val;
 }
 
+extern "C"
+const char *aloe_localtime_str(char *ts_str, size_t sz) {
+	int r;
+	struct timespec ts;
+	struct tm tm_now;
+	size_t pos = 0;
+
+	if (!ts_str || sz <= 0) return "";
+
+	if (clock_gettime(CLOCK_REALTIME, &ts) != 0) goto finally;
+	if (localtime_r(&ts.tv_sec, &tm_now) == NULL) goto finally;
+
+	// at least 27 bytes (including '\0')
+	// 2026-07-13 09:47:16.579684
+	if ((r = strftime(ts_str + pos, sz - pos, 
+			"%Y-%m-%d %H:%M:%S", &tm_now)) <= 0
+			|| r >= sz - pos
+			|| (pos += r) >= sz) {
+		goto finally;
+	}
+	if ((r = snprintf(ts_str + pos, sz - pos, 
+			".%06ld", (long)(ts.tv_nsec / 1000))) <= 0
+			|| r >= sz - pos
+			|| (pos += r) >= sz) {
+		goto finally;
+	}
+finally:
+	if (pos >= sz) pos = sz - 1;
+	ts_str[pos] = '\0';
+	return ts_str;
+}

@@ -3,7 +3,7 @@ run test
 ----
 
     # nfs host
-    ./devsync.sh
+    ./devsync.sh -m2
 
     # start ko
     /etc/init.d/graphic start
@@ -13,6 +13,7 @@ run test
 
     # mesa setenv
     . /media/02_dev/algae-ws/algae-bp/prebuilt/bp/common/sbin/setenv_graphic.sh
+    . /media/02_dev/algae-ws/algae-bp/prebuilt/qemuarm64/common/sbin/setenv_graphic.sh
 
     . _pri_mesa3d_preset=sw /media/02_dev/algae-ws/algae-bp/prebuilt/bp/common/sbin/setenv_graphic.sh
 
