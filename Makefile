@@ -119,6 +119,7 @@ endif
 export PATH:=$(call ENVPATH,$(PROJDIR)/tool/bin $(PATH_PUSH) $(PATH))
 
 PYVENVDIR=$(PROJDIR)/.venv
+ESPIDFVENVDIR=$(PROJDIR)/.venv-esp32
 
 GENDIR:=
 GENPYVENV:=
@@ -3887,6 +3888,28 @@ nano33ncs2_flash: | $(nano33ncs2_BUILDDIR)/build.ninja
 #
 ESPIDFENV=. /home/joelai/.espressif/tools/activate_idf_master.sh
 ESPIDFPY=$(ESPIDFENV) && idf.py
+esp32_env=esp32_env.sh
+
+
+# (venv) joelai@lavender7:~/02_dev/algae-ws/algae-bp$ echo "$IDF_PATH"; echo "$IDF_TOOLS_PATH"; python --version
+# /home/joelai/.espressif/master/esp-idf
+# /home/joelai/.espressif/tools
+# Python 3.14.4
+
+espidfvenv $(ESPIDFVENVDIR)/idf_version.txt:
+	$(ESPIDFENV) && IDF_PYTHON_ENV_PATH=$(ESPIDFVENVDIR) python "$$IDF_PATH/tools/idf_tools.py" install-python-env
+
+esp32_env: | $(ESPIDFVENVDIR)/idf_version.txt
+	{ \
+	  echo '#!/bin/sh' \
+	  && echo '$(ESPIDFENV)' \
+	  && echo 'export IDF_PYTHON_ENV_PATH=$(ESPIDFVENVDIR)' \
+	  && echo '. "$$IDF_PYTHON_ENV_PATH/bin/activate"' \
+	  && echo 'export PYTHON="$$IDF_PYTHON_ENV_PATH/bin/python"' \
+	  && echo 'hash -r' \
+	  ; \
+	} >$(esp32_env)
+	chmod +x $(esp32_env)
 
 esp32hci_DIR=$(PKGDIR)/esp32_hci
 esp32hci_TARGET?=esp32s3

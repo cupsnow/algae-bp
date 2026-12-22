@@ -1,25 +1,10 @@
-# Resume engineering on cupsnow/algae-bp
+# First implementation change
 
-Repository https://github.com/cupsnow/algae-bp. The production GNU Make builder handles cross tools, libraries, BSPs and images. Phase 0 inspected main at `5f6f9608b4ce695ccbfa12390bbfb6b2ba158cdd`. The role design was reviewed on `buildsys/phase1` at `dfeb35e1`. This package records the review, design, decisions, test gates and migration inventory. **Phase 1 has started.** Standalone help, config, list and deferred GCC checks are available. See [verification evidence](ROADMAP.md#first-review-evidence). Verify the current checkout before assuming this baseline still applies.
+Start at milestone 1 of the [restart roadmap](ROADMAP.md). Review the [current builder](EXISTING-BUILDER.md) and [configuration design](ARCHITECTURE.md) first.
 
-## Constraints to carry forward
+1. Inspect the current worktree and applicable repository instructions. Preserve unrelated changes.
+2. Create a fresh standalone entry point, rules and tests.
+3. Implement help, config and check. Exercise upstream dispatch with no target, explicit `ub20` and `qemuarm64` selection, and site path redirection. Report effective settings and origins. Probe tools only during check or build.
+4. Exercise milestone 1 from a clean output directory and record the results. Keep packaging, image assembly and auxiliary role implementation for their roadmap milestones.
 
-* Keep `make APP_PLATFORM=bp expat` working. Future `make -f Makefile.new APP_PLATFORM=bp expat` must use independent buildsys/ rules and build-v2/ outputs. No legacy recursive fallback or dependency on old sysroots. Retain trusted site.mk overrides, APP_PLATFORM, APP_ATTR, primary CROSS_COMPILE and V where compatible.
-* Apply [the revised platform design](ARCHITECTURE.md#platform-and-toolchain-selection) next. The prototype still defaults to bp and derives APP_BUILD. Remove that variable from v2, default omitted selection to native ub20, and let boards declare flat roles mapped to named toolchains.
-* The current Makefile includes builder/proj.mk and optional site.mk. Its SDK checks can block help. Its distclean removes ../build. Do not run that target or assume recursive dry runs are safe. Default sources are siblings, including ../libexpat/expat and ../dbus. Never patch or regenerate files in those working trees. Keep unrelated changes untouched.
-* GNU Make schedules package instances and native tools using the jobserver. Use Bash for short checked operations and Python for structured packaging. Keep registration declarative and classes small. Project recursion selects Makefile.new explicitly, upstream recursion selects the upstream Makefile. Use Linux kernel coding style where practical for C/C++ and follow current AGENTS.md instructions.
-* Snapshot, patch, stage declared dependencies, configure, compile, install privately, split, generate IPKs and publish a local feed. Key successful stamps by actual inputs. Protect cleanup with canonical path and ownership checks. Key product outputs by platform, role, ABI and inputs. Keep immutable pinned feeds and consumer staging generations independent. Resolve binary dependencies in the consumer role and transfer foreign builds through declared artifacts. See [Roles and instances](ROLES-AND-INSTANCES.md).
-* Native opkg installs development and runtime closures with separate offline roots and databases. Start with isolated consumer roots and toolchain libc/loader. Keep target opkg optional. Never execute target scripts on the host. The existing builder/build-ipk.py filters two runtime archives. docs/ipk.md describes an internal solver while current target rules declare libarchive and libsolv with zlib needs. Pin and probe external sources before promising any CLI, native dependency or solver behavior.
-* First end-to-end gate is qemuarm64. Build native opkg, Autotools Expat and runtime/dev IPKs. Install expat-dev alone and verify matching expat. Cross-build Meson D-Bus using only declared staging inputs, publish its split and request dbus alone in a clean target. Verify automatic expat, no development leakage, no-op repeat, changed local revision and legacy compatibility. Defer broad ports, BSP and default switch until their gates pass.
-
-## Working sequence
-
-1. Read [overview](README.md), [audit](EXISTING-BUILDER.md), [architecture](ARCHITECTURE.md) and [decisions](DECISIONS.md). Consult [API](PACKAGE-API.md) and [packaging](IPK-DESIGN.md) before changing interfaces. Use [roadmap](ROADMAP.md), [tests](TESTING.md) and [inventory](MIGRATION.md) to track delivery.
-2. Inspect `git status --short --branch`, `git log -1` and applicable instructions. Start a separate implementation branch from a revision containing this handoff. Review any trusted site file before inclusion. Record available SDKs and sibling pins without modifying them.
-3. Use [Phases 1A through 1D](ROADMAP.md#phase-1--framework-foundation). Begin with native fallback and role-aware platform and toolchain selection. Then isolate execution contexts, register instances and prove concurrent synthetic roles. Bootstrap native opkg last. Add the full lifecycle in Phase 2, Expat and D-Bus in Phase 3, and real multi-role zlib and firmware in Phase 4.
-4. Test with and without compiler paths. Informational goals must succeed without creating build products. Unknown platforms and missing required tools must produce actionable failures. Verify command-line overrides and unchanged external trees. Report skipped tests and missing prerequisites explicitly.
-5. For every review update roadmap evidence and applicable inventory rows, test commands and interface examples. Record decision changes and unresolved experiments. Check the diff for unintended outputs and report tested platforms and rollback steps.
-
-## Paste into VS Code Codex
-
-> Read docs/buildsys/CODEX-HANDOFF.md and applicable AGENTS.md. Continue Phase 1 on the implementation branch. Run python3 buildsys/tests/test_config.py -v first. Implement Phase 1A from ROADMAP.md and use the role registration cases in TESTING.md. Read ADR-021 through ADR-035 before shaping the registry. Keep help/config/list compiler-free. Preserve legacy files, sibling sources and existing changes. Update ROADMAP.md with verification evidence. Keep real MCU SDK and firmware work gated on verified hardware and ABI inputs.
+The root Makefile, sibling source trees and legacy outputs remain outside the first change. Review the legacy cleanup rules before running cleanup commands.
