@@ -1,10 +1,11 @@
 #
 /build/
-/destdir/
+/destdir*/
 /site.mk
 /build.log
 /tmp/
 /builder/sd.log
+/venv*/
 
 __pycache__
 
@@ -14,17 +15,22 @@ __pycache__
 
 # vscode
 /.settings/
-/.venv/
+/.venv*/
 
 # theia
 /.theia
+
+# ai
+/.codex
+/.agents
+
+# aws?
+/.aws
 
 # ctags
 /.cache/
 clang-tblgen.log
 compile_commands.json
 
-# ncs
-
-# venv for ncs
-ncsvenv
+# currently local host tool, i.e. toolchain
+/tool/

@@ -1,20 +1,37 @@
-# algae-bp build system plan
+# Build system plan
 
-Start a new builder alongside the root Makefile. Build packages from declared inputs, record every installed file, and assemble reproducible runtime roots from selected packages.
+Start from the [project requirements](../buildsystem.md) and the [existing Makefile](EXISTING-BUILDER.md). This is a fresh design. Earlier implementation phases and their results are retired. All acceptance checks are pending.
 
-This plan starts fresh. Create a fresh entry point, rules, tests and output state. All [milestones](ROADMAP.md) are pending.
+## What a request means
 
-The first end-to-end milestone is qemuarm64 Expat and D-Bus. A clean D-Bus build must find Expat through its declared IPK dependencies. A separate runtime root must install D-Bus and resolve the same Expat runtime archive without pulling in development files. Keep the legacy build and dist commands available throughout the migration.
+The examples show proposed Make arguments. The new entry point is still open.
 
-| Document | Contents |
-| --- | --- |
-| [Existing builder](EXISTING-BUILDER.md) | Source references and compatibility baseline |
-| [Architecture](ARCHITECTURE.md) | Configuration, build lifecycle and output isolation |
-| [Package API](PACKAGE-API.md) | Recipe inputs, outputs and dependency resolution |
-| [IPK design](IPK-DESIGN.md) | Inventories, feeds and offline installation |
-| [Roles and instances](ROLES-AND-INSTANCES.md) | Later Linux and MCU integration |
-| [Decisions](DECISIONS.md) | Design choices and outstanding experiments |
-| [Roadmap](ROADMAP.md) | Milestones and exit gates |
-| [Testing](TESTING.md) | Acceptance evidence |
-| [Migration](MIGRATION.md) | Port order and cutover |
-| [Implementation handoff](CODEX-HANDOFF.md) | Scope of the first implementation change |
+| Request                                 | Expected behavior                                                                                                     |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `zlib`                                  | Run the upstream build out of tree, or in a private source copy if required. Return its result. |
+| `APP_PLATFORM=ub20 zlib`                | Build zlib as a managed product for the current Linux host. Installed host libraries may participate.                 |
+| `APP_PLATFORM=qemuarm64 zlib`           | Build the primary Linux instance with the selected AArch64 toolchain.                                                 |
+| `APP_PLATFORM=bp zlib@primary zlib@mcu` | Illustrative dual build, available only if the platform and package both support the MCU role.                        |
+| `APP_PLATFORM=qemuarm64 dist`           | Provisional delivery command for project-selected IPKs or images.                   |
+
+There is **no default platform**. An explicit platform enables managed builds. A role selects a processor context within that platform. Packaging and distribution are separate requests. Creating an IPK requires no opkg installation step.
+
+## Test a component installation
+
+Proposed command for a one-off install into a local directory
+
+```sh
+make DESTDIR="$PWD/destdir-busybox" busybox@install
+```
+
+This uses the upstream build by default. Add `APP_PLATFORM=bp` to test the primary board build. The [install goal](PACKAGE-API.md#install-into-a-test-directory) directs only the requested component to the test directory.
+
+## Design guide
+
+- [Architecture](ARCHITECTURE.md) describes the [source tree](ARCHITECTURE.md#proposed-source-layout), [generated directories](ARCHITECTURE.md#generated-layout), dispatch and local configuration.
+- [Roles and instances](ROLES-AND-INSTANCES.md) explains how one recipe serves different processors.
+- [Package contract](PACKAGE-API.md) defines package paths, actions and dependencies.
+- [Distribution and IPKs](IPK-DESIGN.md) covers inventory, final packages and images.
+- [Decisions](DECISIONS.md) lists commitments and open choices.
+- [Roadmap](ROADMAP.md) and [acceptance checks](TESTING.md) describe how to evaluate the design.
+- [Migration inventory](MIGRATION.md) and [handoff](CODEX-HANDOFF.md) support future porting.

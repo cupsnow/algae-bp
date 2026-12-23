@@ -1,14 +1,14 @@
 # Existing builder
 
-This checkout was reviewed by reading source and documentation. The root Makefile is the existing build entry point. It includes builder/proj.mk and optional site.mk, defaults APP_PLATFORM to bp, derives APP_ATTR from the platform plus coreutils, and maps both bp and qemuarm64 to APP_BUILD=aarch64. The common APP_BUILD value can put recipes such as zlib in the same writable build directory.
+The [root Makefile](../../Makefile) is the production reference. These observations come from source inspection.
 
-| Look for | Current behavior |
+| Area | Current behavior |
 | --- | --- |
-| [Root Makefile](../../Makefile), build settings | Uses toolchain and package search paths including BUILD_SYSROOT and optional BUILD_STAGINGROOT. Some cross-toolchain probes occur during parsing. |
-| [builder/proj.mk](../../builder/proj.mk), DEF_DESTDEP | Creates a private install tarball and adds extraction and dependency-install targets. Extraction into a shared root carries no package ownership records. |
-| Root Makefile, expat_defconfig and dbus_defconfig | Expat uses configure and Make. D-Bus uses Meson and Ninja with a generated cross file. dbus_DEP lists expat for legacy dependency installation. Direct configure depends on its cross file and Python environment. |
-| [builder/build-ipk.py](../../builder/build-ipk.py) and [IPK trial](../ipk.md) | The legacy expat_ipk and dbus_ipk targets repackage the runtime portions of their install archives. The script recognizes these two inputs. |
-| Root Makefile, opkg and opkg_install | Builds from sibling sources, with libarchive and libsolv in the legacy dependency declarations. These separate rules do not make opkg the installer for legacy dist or IPK creation. |
-| Root Makefile, dist and dist_rootfs phases | Dispatches to platform recipes that assemble rootfs, boot files and images. The separate `ipk` goal creates the Expat and D-Bus IPKs. See the [QEMU bring-up log](../qemuarm64-devlog.md) for runtime context. |
+| Selection | Includes [builder/proj.mk](../../builder/proj.mk) and optional `site.mk`. The Makefile falls back to `bp`. The local [site configuration](../../builder/site-qemuarm64.mk) supplies `qemuarm64` first. |
+| Paths | `PKGDIR` and `PKGDIR2` locate local and sibling sources. Recipes such as Expat assign `expat_DIR` and `expat_BUILDDIR`. Both bp and qemuarm64 map to `APP_BUILD=aarch64`, so CPU-only work paths can collide. |
+| Development files | `DEF_DESTDEP` packages a private installation into a tar archive and provides extraction rules. Existing files in a shared root can influence later builds. |
+| Final distribution | `dist` invokes `dist-$(APP_PLATFORM)`. Both `dist-bp` and `dist-qemuarm64` run platform steps including root filesystem image generation. |
+| IPK trial | `ipk` invokes `dbus_ipk`, which depends on `expat_ipk`. [build-ipk.py](../../builder/build-ipk.py) converts existing install archives to runtime IPKs. |
+| opkg | Separate rules build and install the opkg program itself. The distribution and IPK creation recipes above do not use it to install packages. |
 
-The earlier [build system requirements](../buildsystem.md) describe project.json policy, package.json inventories and separate development and runtime roots. Use those requirements when evaluating migration parity.
+The proposed delivery workflow adds IPK selection alongside image creation. Its public goal name remains open.

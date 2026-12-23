@@ -1,21 +1,15 @@
 # Design decisions
 
-These choices guide the restart. Validation gates live in the [roadmap](ROADMAP.md). Earlier ADR IDs are retained as references to the preceding design.
+This plan supersedes the earlier phase sequence. No implementation or acceptance result carries forward.
 
-| Decision | Earlier ADRs |
+| Decision | Reason |
 | --- | --- |
-| Keep a standalone GNU Make entry point alongside legacy. Use declarative recipes and private install trees. | 001–006, 014–015, 020 |
-| Use IPKs, indexed local feeds and native opkg for independent development and runtime roots. | 007–011, 019 |
-| Track input identity and keep platform and ABI outputs isolated. Retire `APP_BUILD` from new paths. | 012–013, 021 |
-| Leave the target unset for upstream package builds. Use explicit `ub20` for a Linux host product. Start the cross-build proof on qemuarm64 with named tools and SDK libc and loader. | 016–018, 023. Supersedes 022. |
-| Keep primary, auxiliary and host contexts distinct. Validate same-role dependency resolution and explicit artifact imports once a second product role is introduced. | 024–035 |
+| Leave the platform unset unless the caller selects one | Developers can invoke the upstream build with its normal behavior. |
+| Treat `ub20` as an explicit host product | Host-installed libraries can affect the resulting binaries. Record that dependency when comparing builds. |
+| Register one source and resolve instances on demand | Different processors can share source while keeping incompatible build state separate. |
+| Let packages assign paths and honor site overrides | Existing sources span the repository and sibling checkouts. Sites may redirect inputs and destinations. |
+| Keep `dist` provisional and confine it to the public Make goal | Name internal rules, variables and scripts after their operations, such as packaging, root filesystem assembly and image creation. Renaming the goal should require only an entry-point change. |
 
-## Experiments before freezing interfaces
+Define cleanup by the files it owns. Any future `distclean` goal needs an explicit scope independent of the delivery command.
 
-| Question | Evidence required |
-| --- | --- |
-| Native opkg closure and solver | Pin source and dependencies. Prove offline transitive install, conflict handling and version ordering. |
-| Development root and package discovery | Confirm relocated pkg-config output and check that a planted undeclared dependency cannot satisfy D-Bus configure. |
-| Local package revisions | Define how changed bytes get a distinct release or snapshot identity. Exercise rebuild, upgrade and rollback before supporting live upgrades. |
-| Image policy and scripts | Derive the first `project.json` schema from a QEMU image fixture. Establish an execution policy when a selected package needs install scripts. |
-| Multi-role SDK and package ABI | Confirm the target and SDK, prove the link, then choose role qualifiers, ABI metadata and override details. |
+Open choices include the final delivery goal name, the new entry point, exact recipe and project syntax, local release numbering, and which product first needs multiple processor roles. Test these choices against the [acceptance checks](TESTING.md) before fixing the interface.
