@@ -34,3 +34,4 @@ compile_commands.json
 
 # currently local host tool, i.e. toolchain
 /tool/
+/build-v2/
