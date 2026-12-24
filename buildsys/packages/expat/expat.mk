@@ -1,0 +1,4 @@
+packages += expat
+expat_DIR ?= $(PKGDIR2)/libexpat/expat
+expat_CLASS ?= cmake
+expat_CONFIGURE_ARGS ?= $(if $(APP_PLATFORM),-DEXPAT_BUILD_TESTS=OFF -DEXPAT_BUILD_EXAMPLES=OFF -DEXPAT_BUILD_TOOLS=OFF -DEXPAT_BUILD_DOCS=OFF)

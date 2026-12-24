@@ -1,0 +1,6 @@
+{
+  "packages": {
+    "hello": {"version": "1.0", "release": 1}
+  },
+  "rootfs": {"required": ["usr/bin/hello"]}
+}
