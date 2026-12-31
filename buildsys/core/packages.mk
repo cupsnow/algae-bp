@@ -1,6 +1,21 @@
-# Each recipe registers a name. Default to a local, Make-based component.
+# Registration helpers are optional. Plain "packages += name" also works.
+define register-package
+packages += $(1)
+$(1)_CLASS ?= $(2)
+endef
+generic-package = $(call register-package,$(1),generic)
+define cmake-package
+$(call register-package,$(1),cmake)
+$(1)_CONFIGURE_ARGS ?= $$($(1)_CMAKE_ARGS)
+endef
+autotools-package = $(call register-package,$(1),autotools)
+meson-package = $(call register-package,$(1),meson)
+
+include buildsys/packages/*/*.mk
+
+# Each recipe registers a name. Default to a sibling, Make-based component.
 define defaults
-$(1)_DIR ?= $$(PKGDIR)/$(1)
+$(1)_DIR ?= $$(PKGDIR2)/$(1)
 $(1)_BUILDDIR ?= $$(work)/$(1)
 $(1)_CLASS ?= make
 $(1)_INSTALL_VAR ?= DESTDIR
@@ -16,5 +31,4 @@ settings := APP_PLATFORM APP_ATTR PKGDIR PKGDIR2 BUILDDIR BUILDDIR2 OUTPUT_DIR P
     $(foreach p,$(packages),$(addprefix $(p)_,$(fields)))
 export $(settings) DESTDIR
 export BUILD_PACKAGES := $(packages)
-export BUILD_MAKE := $(MAKE)
 override MAKEOVERRIDES :=

@@ -50,7 +50,7 @@ def main(argv = sys.argv):
             , separators=(',', ':')))
 
 if __name__ == "__main__":
-    # main()
-    main(["json_parse.py", "/home/joelai/02_dev/esh-ws/tmp/tmp.py", ""])
+    main()
+    # main(["json_parse.py", "/home/joelai/02_dev/esh-ws/tmp/tmp.py", ""])
     # main(["json_parse.py", "air192/prebuilt/sa7715/common/etc/sa7715.json", "led,[1],color"])
     # main(["json_parse.py", "air192/prebuilt/sa7715/common/etc/sa7715.json", "downgradable"])

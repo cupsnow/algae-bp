@@ -22,8 +22,10 @@ def instance():
 def fresh(directory):
     """Replace a builder-owned directory, refusing unmanaged trees."""
     marker = directory.with_name('.' + directory.name + '.buildsys')
+    if marker.is_symlink() or directory.is_symlink():
+        raise ValueError(f'Unsafe directory or marker: {directory}')
     if directory.exists():
-        if directory.is_symlink() or not marker.is_file():
+        if not marker.is_file():
             raise ValueError(f'Unmanaged directory: {directory}')
         shutil.rmtree(directory)
     directory.mkdir(parents=True)
@@ -49,3 +51,42 @@ def validate(package, install):
         for other in [*sources.values(), *writers[:i]]:
             separate(directory, other)
     return sources[package], work[package], dest
+
+
+def claim(package, clean):
+    work = path(package + '_BUILDDIR')
+    marker = work / '.buildsys'
+    owner = f"{os.environ['APP_PLATFORM'] or 'upstream'}/{package}"
+    if marker.is_symlink() or (any(work.iterdir()) and
+            (not marker.is_file() or marker.read_text() != owner)):
+        raise ValueError(f'Workspace conflict for {owner} at {work}')
+    if not clean:
+        marker.write_text(owner)
+
+
+def check_merge(source, root):
+    for item in source.rglob('*'):
+        target = root / item.relative_to(source)
+        if target.is_symlink() or (target.exists() and not (
+                item.is_dir() and not item.is_symlink() and target.is_dir())):
+            raise ValueError(f'Dependency conflict at {target}')
+
+
+if __name__ == '__main__':
+    import sys
+    action, name, *args = sys.argv[1:]
+    try:
+        if action == 'validate':
+            source, _, _ = validate(name, bool(args))
+            if not source.is_dir():
+                raise ValueError(f'Missing source {source}')
+        elif action == 'claim':
+            claim(name, bool(args))
+        elif action == 'fresh':
+            fresh(instance() / name / args[0])
+        elif action == 'check-merge':
+            check_merge(Path(name), Path(args[0]))
+        else:
+            raise ValueError(f'Unknown path check {action}')
+    except (ValueError, OSError) as error:
+        sys.exit(str(error))
