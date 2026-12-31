@@ -1,0 +1,9 @@
+# Optional compatibility entry. Python owns goal parsing and scheduling.
+.DEFAULT_GOAL := run-buildsys2
+cli := $(foreach key,$(.VARIABLES),$(if $(filter command,$(origin $(key))),$(key)))
+quote = '$(subst ','"'"',$(1))'
+args := $(foreach key,$(cli),$(call quote,$(key)=$($(key))))
+.PHONY: run-buildsys2 $(MAKECMDGOALS)
+$(MAKECMDGOALS): run-buildsys2 ;
+run-buildsys2:
+	@python3 -m buildsys2 $(if $(JOBS),-j$(JOBS)) $(if $(PLAN),--plan) $(args) $(foreach g,$(MAKECMDGOALS),$(call quote,$(g)))
